@@ -226,8 +226,9 @@ class SeamlessTranslationService : AccessibilityService() {
             for (r in replacements) {
                 val l = paint(r, frame, dialogueLh)
                 if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) continue
-                // Typewriter lines change under their label by design: never checked for motion.
-                val watched = !(r.storyLine && !r.note)
+                // Short labels (names, topic titles) sit in lists that scroll on their own; story
+                // and note text is followed by the whole-screen motion check instead.
+                val watched = !r.storyLine
                 placed += Shown(l, r.source.bounds, if (watched) signature(r.source.bounds, frame) else null)
             }
             lastPlans.clear(); lastPlans.putAll(newPlans)

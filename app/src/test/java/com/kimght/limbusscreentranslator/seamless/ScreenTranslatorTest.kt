@@ -137,6 +137,18 @@ class ScreenTranslatorTest {
         assertTrue(page.all { !it.storyLine || it.note })
         assertEquals("Limbus Company", page.first { !it.storyLine }.text)
 
+        // The topic list beside the page: its rows are titles, never the start of a note page,
+        // even when a note has a line that reads the same.
+        val listed = notes.translate(
+            listOf(
+                at("• The City", 52, 57, 100, 64), at("• Limbus Company", 52, 74, 120, 81),
+                at("• The LCB", 52, 91, 100, 98), at("• The LCC", 52, 108, 100, 115),
+                at("- Limbus Company: The place I work for.", 400, 100, 800, 120),
+            ),
+            area, now = 102_000,
+        )
+        assertTrue("list rows stay separate: $listed", listed.filter { it.source.bounds.left < 100 }.all { it.source.bounds.height() < 20 })
+
         // Leaving the notes for a story scene still works.
         val back = notes.translate(
             listOf(at("Gregor lights his cigarette and takes a drag bef", 190, 400, 800, 440, lines = 2)),

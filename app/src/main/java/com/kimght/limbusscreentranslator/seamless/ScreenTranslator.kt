@@ -68,7 +68,7 @@ class ScreenTranslator @Inject constructor(
         }
         val zones = Zones(area)
         val lines = blocks.flatMap { b -> b.lines.ifEmpty { listOf(b.whole) } }
-        notes(active, lines, now)?.let { return it }
+        notes(active, lines, area, now)?.let { return it }
         val dialogue = ArrayList<Replacement>()
         val used = HashSet<OcrText>()
         fun take(p: OcrText, r: Replacement) {
@@ -136,12 +136,16 @@ class ScreenTranslator @Inject constructor(
      * of its rows at once. Topic titles are translated on the note screen, or when a whole list
      * of them is visible.
      */
-    private suspend fun notes(active: String, lines: List<OcrText>, now: Long): List<Replacement>? {
+    private suspend fun notes(active: String, lines: List<OcrText>, area: Rect, now: Long): List<Replacement>? {
         class Bullet(val start: OcrText, val text: String)
         val bullets = ArrayList<Bullet>()
         val pages = LinkedHashMap<String, Pair<String, MutableList<OcrText>>>()
-        for (p in Paragraphs.build(lines) + lines) {
-            if (words(p) < 3) continue
+        // Note text is the wide column of the page; the topic list beside it is narrow and its
+        // titles ("The Great Lake") also occur as lines of notes, so list rows never start a bullet.
+        val minWidth = (area.width() * 0.11f).toInt()
+        val titleRows = lines.filter { isListRow(it) }.toSet()
+        for (p in Paragraphs.build(lines.filter { it !in titleRows }) + lines) {
+            if (words(p) < 4 || p in titleRows || p.bounds.width() < minWidth) continue
             if (bullets.any { Rect.intersects(it.start.bounds, p.bounds) }) continue
             val hit = cached(active, TextNormalizer.normalize(p.text)) ?: continue
             val m = hit.second
@@ -168,7 +172,8 @@ class ScreenTranslator @Inject constructor(
                 if (l.bounds.top <= r.top || r.contains(l.bounds)) continue
                 if (starts.any { it !== b.start && Rect.intersects(it.bounds, l.bounds) }) break
                 if (l.bounds.top > r.bottom + lh) break
-                if (kotlin.math.abs(l.bounds.left - r.left) > lh * 3 || l.text.trimStart().startsWith("-")) continue
+                if (kotlin.math.abs(l.bounds.left - r.left) > lh * 3 || startsBullet(l.text) || l in titleRows) continue
+                if (l.bounds.width() < b.start.bounds.width() / 4) continue
                 r.union(l.bounds); rows++
             }
             val src = OcrText(b.text, r, lh, rows)
@@ -185,7 +190,7 @@ class ScreenTranslator @Inject constructor(
             while (grew) {
                 grew = false
                 for (l in lines) {
-                    if (r.contains(l.bounds)) continue
+                    if (r.contains(l.bounds) || l in titleRows) continue
                     val column = kotlin.math.abs(l.bounds.left - r.left) <= lh * 3
                     val near = l.bounds.top <= r.bottom + lh * 1.6f && l.bounds.bottom >= r.top - lh * 1.6f
                     if (column && near) { r.union(l.bounds); grew = true }
@@ -217,6 +222,11 @@ class ScreenTranslator @Inject constructor(
             else -> null
         }
     }
+
+    private fun startsBullet(text: String) = text.trimStart().let { t -> t.isNotEmpty() && t[0] in "-–—•*·" }
+
+    /** A row of the topic list: a bullet and a short title. */
+    private fun isListRow(l: OcrText) = l.text.trimStart().startsWith("•") || l.text.trimStart().startsWith("·")
 
     private fun isNoteTitle(path: String) =
         StringRepository.isNote(path) && !path.startsWith("StoryTheaterDanteNoteDetail")
