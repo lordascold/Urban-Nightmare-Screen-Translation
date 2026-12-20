@@ -37,7 +37,7 @@ class StringRepository @Inject constructor(
             val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
             if (prefs.getLong(KEY_EN_VERSION, -1) == version && dao.enCount() > 0) return@withContext dao.enCount()
             dao.clearEn()
-            speakerCache = null
+            labelCache = null
             val tmp = File(context.cacheDir, ASSET)
             context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
             ZipFile(tmp).use { zip ->
@@ -115,13 +115,21 @@ class StringRepository @Inject constructor(
             dao.enRows(from, to).map { ReferenceCandidate(it.path, it.normalized, it.rowId) }
         }
 
-    private var speakerCache: List<ReferenceCandidate>? = null
+    private var labelCache: Map<String, List<ReferenceCandidate>>? = null
 
-    /** Every speaker name and title (a few thousand short strings), kept in memory. */
-    suspend fun speakers(): List<ReferenceCandidate> = speakerCache
+    /**
+     * Speaker names and titles, story titles and places, by normalized text (each with up to
+     * 80 of its uses), kept in memory.
+     */
+    suspend fun labels(): Map<String, List<ReferenceCandidate>> = labelCache
         ?: withContext(Dispatchers.IO) {
-            dao.enSpeakers().map { ReferenceCandidate(it.path, it.normalized, it.rowId) }
-        }.also { if (it.isNotEmpty()) speakerCache = it }
+            val map = HashMap<String, MutableList<ReferenceCandidate>>()
+            for (row in dao.enLabels()) {
+                val uses = map.getOrPut(row.normalized) { ArrayList(2) }
+                if (uses.size < 80) uses += ReferenceCandidate(row.path, row.normalized, row.rowId)
+            }
+            map as Map<String, List<ReferenceCandidate>>
+        }.also { if (it.isNotEmpty()) labelCache = it }
 
     suspend fun translations(localizationId: String, paths: List<String>): Map<String, String> =
         withContext(Dispatchers.IO) {

@@ -13,7 +13,13 @@ data class OcrText(val text: String, val bounds: Rect, val lineHeight: Int, val 
 data class OcrBlock(val whole: OcrText, val lines: List<OcrText>)
 
 /** A translated piece to draw over [source]. */
-data class Replacement(val source: OcrText, val text: String, val partial: Boolean)
+data class Replacement(
+    val source: OcrText,
+    val text: String,
+    val partial: Boolean,
+    /** A line of the story script (dialogue or narration), drawn as text that wraps. */
+    val storyLine: Boolean = false,
+)
 
 /**
  * Maps story text the recogniser read on screen to the active pack's lines. Only the story scene
@@ -74,10 +80,11 @@ class ScreenTranslator @Inject constructor(
             if (lines.any { it in used && Rect.intersects(it.bounds, p.bounds) }) continue
             val norm = TextNormalizer.normalize(p.text)
             if (BLOCKED.any { it in norm }) continue
-            val hit = cached(active, norm) ?: continue
+            val inScene = now - storySeenAt <= SCENE_MS
+            val hit = (if (inScene && zones.dialogue(p.bounds)) predict(active, norm) else null)
+                ?: cached(active, norm) ?: continue
             val m = hit.second
             if (!m.path.startsWith("StoryData/") || m.field != "content") continue
-            val inScene = now - storySeenAt <= SCENE_MS
             val accepted = when {
                 zones.dialogue(p.bounds) ->
                     inScene || (words(p) >= START_WORDS && m.score >= START_SCORE) ||
@@ -86,9 +93,9 @@ class ScreenTranslator @Inject constructor(
                 else -> inScene && m.file == lastStory?.file && words(p) >= 5
             }
             if (!accepted) continue
-            lastStory = m
+            if (!m.partial || lastStory?.file != m.file) lastStory = m
             storySeenAt = now
-            take(p, replacement(active, p, hit))
+            take(p, replacement(active, zones.widen(p, m.partial), hit, story = true))
         }
 
         if (now - storySeenAt > SCENE_MS) return dialogue
@@ -98,8 +105,8 @@ class ScreenTranslator @Inject constructor(
             if (l in used || !zones.dialogue(l.bounds) || words(l) >= 4) continue
             val norm = TextNormalizer.normalize(l.text)
             if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
-            val hit = nextLine(active, norm) ?: continue
-            take(l, replacement(active, l, hit))
+            val hit = predict(active, norm) ?: shortLine(active, norm) ?: continue
+            take(l, replacement(active, zones.widen(l, hit.second.partial), hit, story = true))
         }
 
         // 3. Speaker plate, its title, and the place caption (left edge): names and places only.
@@ -122,8 +129,29 @@ class ScreenTranslator @Inject constructor(
         private fun fx(x: Int) = (x - area.left).toFloat() / area.width().coerceAtLeast(1)
         private fun fy(y: Int) = (y - area.top).toFloat() / area.height().coerceAtLeast(1)
 
-        /** The dialogue box: lower part of the screen, text starting in the left-aligned column. */
-        fun dialogue(b: Rect) = fy(b.top) >= 0.50f && fx(b.left) in 0.14f..0.34f
+        /**
+         * The dialogue box: lower half of the screen, text in the left-aligned column, or
+         * narration centred in the box.
+         */
+        fun dialogue(b: Rect) = fy(b.top) >= 0.50f && fx(b.left) in 0.14f..0.62f && fx(b.right) <= 0.92f
+
+        /**
+         * The typewriter keeps revealing the line to the right of what was read: cover the rest of
+         * the box row too, so no English shows up beside the translation.
+         */
+        fun widen(t: OcrText, partial: Boolean): OcrText {
+            if (!partial) return t
+            val w = area.width()
+            val b = Rect(t.bounds)
+            if (fx(b.left) < 0.34f) {
+                b.right = maxOf(b.right, area.left + (w * 0.80f).toInt())
+            } else {
+                val half = maxOf(b.width() / 2, (w * 0.30f).toInt())
+                b.left = area.centerX() - half
+                b.right = area.centerX() + half
+            }
+            return t.copy(bounds = b)
+        }
 
         /** Speaker plate and place caption, hugging the left edge. */
         fun label(b: Rect) = fx(b.left) < 0.14f && fx(b.right) < 0.30f
@@ -131,9 +159,14 @@ class ScreenTranslator @Inject constructor(
 
     private fun words(t: OcrText) = TextNormalizer.normalize(t.text).split(' ').count { it.isNotEmpty() }
 
-    private suspend fun replacement(active: String, piece: OcrText, hit: Pair<String, LineMatch>): Replacement {
+    private suspend fun replacement(
+        active: String,
+        piece: OcrText,
+        hit: Pair<String, LineMatch>,
+        story: Boolean = false,
+    ): Replacement {
         val text = StringRepository.expandKeywords(hit.first, strings.keywords(active))
-        return Replacement(piece, text, hit.second.partial)
+        return Replacement(piece, text, hit.second.partial, story)
     }
 
     private suspend fun cached(active: String, norm: String): Pair<String, LineMatch>? {
@@ -142,66 +175,84 @@ class ScreenTranslator @Inject constructor(
     }
 
     /**
-     * A short piece in the dialogue box: the start of one of the next lines of the scene
-     * (typewriter), or, failing that, a short line said exactly so somewhere in the story.
+     * One of the next lines of the running scene: the whole line, or its beginning while the
+     * typewriter is still revealing it. Lines repeat across the story ("Ah...", "Why?"), so the
+     * scene's own order decides before any search does.
      */
-    private suspend fun nextLine(active: String, norm: String): Pair<String, LineMatch>? {
-        val last = lastStory
-        if (last != null && last.rowId > 0) {
-            val next = strings.englishRows(last.rowId + 1, last.rowId + NEXT_LINES)
-                .filter { it.path.substringBefore('|') == last.file && it.path.endsWith("/content") }
-            for (c in next) {
-                val ref = c.normalized
-                val whole = LineMatcher.similarity(norm, ref)
-                val start = LineMatcher.similarity(norm, ref.take(norm.length))
-                val partial = whole < 0.9
-                if (whole < 0.9 && (start < 0.85 || norm.length < 3)) continue
-                val m = LineMatch(c.path, if (partial) start else whole, partial, c.rowId)
-                val tr = strings.translations(active, listOf(c.path))[c.path] ?: continue
-                if (!partial) lastStory = m
-                return tr to m
+    private suspend fun predict(active: String, norm: String): Pair<String, LineMatch>? {
+        val last = lastStory ?: return null
+        if (last.rowId <= 0 || norm.length < 2) return null
+        val next = strings.englishRows(last.rowId, last.rowId + NEXT_LINES)
+            .filter { it.path.substringBefore('|') == last.file && it.path.endsWith("/content") }
+            .sortedBy { it.rowId }
+        for (c in next) {
+            val ref = c.normalized
+            val whole = LineMatcher.similarity(norm, ref)
+            val start = if (norm.length < ref.length) LineMatcher.similarity(norm, ref.take(norm.length)) else 0.0
+            val m = when {
+                whole >= 0.85 -> LineMatch(c.path, whole, false, c.rowId)
+                norm.length >= 3 && start >= 0.85 -> LineMatch(c.path, start, true, c.rowId)
+                else -> continue
             }
+            val tr = strings.translations(active, listOf(c.path))[c.path] ?: continue
+            return tr to m
         }
-        val hit = if (cache.containsKey(norm)) cache[norm] else exact(active, norm, story = true).also { cache[norm] = it }
-        hit ?: return null
-        if (hit.second.field != "content") return null
-        return hit
+        return null
     }
 
-    /** Speaker names, titles and places: exact, then the closest speaker name (stylised fonts). */
+    /** A short line said exactly so somewhere in the story ("Ah...", "Huh?"). */
+    private suspend fun shortLine(active: String, norm: String): Pair<String, LineMatch>? {
+        val hit = if (cache.containsKey(norm)) cache[norm] else exact(active, norm, story = true).also { cache[norm] = it }
+        return hit?.takeIf { it.second.field == "content" }
+    }
+
+    /**
+     * Speaker names, titles and places, from the in-memory table of all of them (a full-text
+     * search for a short common word like "Me" would drown in dialogue lines). Exact first, then
+     * the closest one: names drawn in decorative fonts come out of OCR slightly wrong.
+     */
     private suspend fun label(active: String, norm: String): Pair<String, LineMatch>? {
         if (labelCache.containsKey(norm)) return labelCache[norm]
-        val hit = exact(active, norm, story = false)?.takeIf { it.second.field in LABEL_FIELDS }
-            ?: nearestSpeaker(active, norm)
+        val table = strings.labels()
+        val hit = translateLabel(active, table[norm].orEmpty(), 1.0) ?: run {
+            if (norm.length < 4) return@run null
+            table.keys.asSequence()
+                .filter { kotlin.math.abs(it.length - norm.length) <= 3 }
+                .map { it to LineMatcher.similarity(norm, it) }
+                .filter { (k, sim) -> sim >= if (k.length <= 6) 0.80 else 0.72 }
+                .sortedByDescending { it.second }
+                .take(5)
+                .toList()
+                .firstNotNullOfOrNull { (k, sim) -> translateLabel(active, table.getValue(k), sim) }
+        }
         labelCache[norm] = hit
         return hit
     }
 
+    /** The most common translation of one English label among its uses. */
+    private suspend fun translateLabel(
+        active: String,
+        rows: List<ReferenceCandidate>,
+        score: Double,
+    ): Pair<String, LineMatch>? {
+        if (rows.isEmpty()) return null
+        val ordered = rows.sortedByDescending { it.path.startsWith("ScenarioModelCodes") }.take(80)
+        val tr = strings.translations(active, ordered.map { it.path })
+        val best = tr.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
+        val row = ordered.first { tr[it.path] == best }
+        return best to LineMatch(row.path, score, false, row.rowId)
+    }
+
+    /** Exact story line (all its uses), the most common translation wins. */
     private suspend fun exact(active: String, norm: String, story: Boolean): Pair<String, LineMatch>? {
         val rows = strings.searchEnglish("\"$norm\"", 300)
             .filter { it.normalized == norm }
-            .filter { if (story) it.path.endsWith("/content") else it.path.substringAfterLast('/') in LABEL_FIELDS }
-            .sortedByDescending { it.path.startsWith("ScenarioModelCodes") }
+            .filter { if (story) it.path.endsWith("/content") else true }
         if (rows.isEmpty()) return null
         val tr = strings.translations(active, rows.take(80).map { it.path })
         val best = tr.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
         val row = rows.first { tr[it.path] == best }
         return best to LineMatch(row.path, 1.0, false, row.rowId)
-    }
-
-    /** Names drawn in decorative fonts come out of OCR slightly wrong ("Hohenhelm", "Alvssa"). */
-    private suspend fun nearestSpeaker(active: String, norm: String): Pair<String, LineMatch>? {
-        if (norm.length < 4) return null
-        val scored = strings.speakers()
-            .filter { kotlin.math.abs(it.normalized.length - norm.length) <= 3 }
-            .map { it to LineMatcher.similarity(norm, it.normalized) }
-            .filter { (c, s) -> s >= if (c.normalized.length <= 6) 0.80 else 0.72 }
-            .sortedByDescending { it.second }
-            .take(10)
-        if (scored.isEmpty()) return null
-        val tr = strings.translations(active, scored.map { it.first.path })
-        val (c, s) = scored.firstOrNull { tr.containsKey(it.first.path) } ?: return null
-        return tr.getValue(c.path) to LineMatch(c.path, s, false, c.rowId)
     }
 
     /** Sentences: fuzzy + typewriter-prefix matching, preferring the next line of the scene. */

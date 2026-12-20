@@ -61,6 +61,7 @@ class SeamlessTranslationService : AccessibilityService() {
     private var foregroundPackage: String? = null
     private var lastThumb: IntArray? = null
     private var lastNorm: String? = null
+    private var failedCaptures = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -130,12 +131,17 @@ class SeamlessTranslationService : AccessibilityService() {
             }
             val frame = runCatching { capture() }.onFailure { diag.error = it.toString() }.getOrNull()
             if (frame == null) {
+                // Screenshots are rate-limited and fail now and then: keep the translation up
+                // through short gaps, clear it only when the game is really gone.
                 if (foregroundPackage == GAME_PACKAGE) diag.captureFailures++
-                canvas?.clear()
-                lastThumb = null
-                delay(800)
+                if (++failedCaptures >= 4 || foregroundPackage != GAME_PACKAGE) {
+                    canvas?.clear()
+                    lastThumb = null
+                }
+                delay(400)
                 continue
             }
+            failedCaptures = 0
             runCatching { process(frame) }.onFailure { Log.w(TAG, "frame", it) }
             frame.bitmap.recycle()
             // Android 11-13 must hide the layer to look under it: do that rarely while it is up.
@@ -185,7 +191,7 @@ class SeamlessTranslationService : AccessibilityService() {
 
         val labels = withContext(Dispatchers.Default) {
             // One size for all dialogue on screen: the median of the dialogue blocks, snapped.
-            val dialogueLh = replacements.filter { LabelLayout.isDialogue(it.source) }
+            val dialogueLh = replacements.filter { it.storyLine }
                 .map { it.source.lineHeight }
                 .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
             newPlans.clear()
@@ -207,7 +213,7 @@ class SeamlessTranslationService : AccessibilityService() {
         // Same text in (almost) the same place as last frame: keep its exact box and size,
         // so OCR jitter never makes labels twitch.
         val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
-        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, dialogueLh)
+        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, dialogueLh, r.storyLine)
         newPlans[r.text] = r.source.bounds to plan
         val textBox = toBitmap(r.source.bounds, frame)
         val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))
