@@ -29,8 +29,9 @@ fun GoldSwitch(
     modifier: Modifier = Modifier,
 ) {
     val knobX by animateDpAsState(if (checked) 22.dp else 2.dp, label = "knobX")
-    val trackBg = if (checked) Limbus500.copy(alpha = 0.55f) else Limbus50.copy(alpha = 0.06f)
-    val trackBorder = if (checked) Limbus500 else Limbus600.copy(alpha = 0.35f)
+    // Off state must stay visible on the near-black background.
+    val trackBg = if (checked) Limbus500.copy(alpha = 0.55f) else Limbus50.copy(alpha = 0.16f)
+    val trackBorder = if (checked) Limbus500 else Limbus500.copy(alpha = 0.75f)
     Box(
         modifier = modifier
             .size(44.dp, 24.dp)
