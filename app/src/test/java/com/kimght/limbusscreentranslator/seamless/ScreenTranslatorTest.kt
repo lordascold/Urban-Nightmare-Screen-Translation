@@ -23,14 +23,10 @@ import kotlin.time.Duration.Companion.minutes
 @RunWith(RobolectricTestRunner::class)
 class ScreenTranslatorTest {
 
-    private fun piece(text: String, lines: Int = 1) = OcrText(text, Rect(0, 0, 100, 20), 20, lines)
-    private var y = 0
-    private fun block(text: String, lines: Int = 1): OcrBlock {
-        // Each block on its own row far apart, so paragraphs don't merge them.
-        val p = OcrText(text, Rect(0, y, 100, y + 20), 20, lines)
-        y += 200
-        return OcrBlock(p, emptyList())
-    }
+    /** Game picture 1000x500: dialogue box from x=190, y>=300; plates and captions at the left edge. */
+    private val area = Rect(0, 0, 1000, 500)
+    private fun at(text: String, l: Int, t: Int, r: Int, b: Int, lines: Int = 1) =
+        OcrBlock(OcrText(text, Rect(l, t, r, b), (b - t) / lines, lines), emptyList())
 
     @Test
     fun translatesWholeScreen() = runTest(timeout = 5.minutes) {
@@ -49,25 +45,51 @@ class ScreenTranslatorTest {
         settings.setActiveLocalizationId(key)
 
         val translator = ScreenTranslator(strings, settings)
-        val out = translator.translate(
-            listOf(
-                block("Guard"),
-                block("District 4 - LC Branch Entryway"),
-                block("Gregor lights his cigarette and takes a drag bef", lines = 2),
-                block("Every skill consists of at least 1 Coin."),
-                block("12,450"),
-            ),
-        ).associate { it.source.text to it.text }
 
-        // Story only: menus and battle text stay as the game shows them.
-        assertEquals(null, out["Guard"])
-        assertEquals(null, out["Every skill consists of at least 1 Coin."])
-        assertEquals("Внутри филиала «Лоботомии» 4-го Района", out["District 4 - LC Branch Entryway"])
+        // Title screen and menus: nothing, even with a slogan that also occurs in the story.
+        val menu = translator.translate(
+            listOf(
+                at("FACE THE SIN, SAVE THE E.G.O", 350, 360, 650, 380),
+                at("Guard", 450, 100, 520, 120),
+                at("Hohenheim", 60, 330, 140, 350),
+                at("Every skill consists of at least 1 Coin.", 190, 400, 600, 420),
+            ),
+            area, now = 1_000,
+        )
+        assertTrue("menu translated: $menu", menu.isEmpty())
+
+        // A story scene: the first line, its place caption.
+        val first = translator.translate(
+            listOf(
+                at("District 4 - LC Branch Entryway", 20, 10, 140, 30),
+                at("Gregor lights his cigarette and takes a drag bef", 190, 400, 800, 440, lines = 2),
+                at("12,450", 900, 10, 960, 30),
+            ),
+            area, now = 2_000,
+        ).associate { it.source.text to it.text }
+        assertEquals("Внутри филиала «Лоботомии» 4-го Района", first["District 4 - LC Branch Entryway"])
         assertEquals(
             "Грегор поджигает сигарету, затягивается и медленно выдыхает дым.",
-            out["Gregor lights his cigarette and takes a drag bef"],
+            first["Gregor lights his cigarette and takes a drag bef"],
         )
-        assertEquals(null, out["12,450"])
+        assertEquals(null, first["12,450"])
+
+        // Next line just starting (typewriter), speaker plate in a decorative font, its title.
+        val second = translator.translate(
+            listOf(
+                at("They'd have", 190, 400, 300, 420),
+                at("Hohenhelm", 60, 330, 140, 350),
+                at("Grade 8 Fixer", 40, 310, 130, 322),
+            ),
+            area, now = 3_000,
+        ).associate { it.source.text to it.text }
+        assertEquals("Их жизнь сложилась бы гораздо лучше, пойди они работать на какую-нибудь охранную компанию…", second["They'd have"])
+        assertEquals("Гогенгейм", second["Hohenhelm"])
+        assertEquals("Корректировщица 8 ранга", second["Grade 8 Fixer"])
+
+        // Long after the scene: back in the menus, a name on the left edge stays English.
+        val later = translator.translate(listOf(at("Hohenheim", 60, 330, 140, 350)), area, now = 60_000)
+        assertTrue(later.isEmpty())
 
         assertEquals("[Удар] Ок", StringRepository.expandKeywords("[OnSucceedAttack] Ок", mapOf("OnSucceedAttack" to "Удар")))
         assertEquals("Урон x", TextStyler.clean("Урон <sprite name=\"Charge\"> x"))

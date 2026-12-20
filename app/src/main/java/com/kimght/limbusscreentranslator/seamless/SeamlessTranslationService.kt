@@ -168,7 +168,7 @@ class SeamlessTranslationService : AccessibilityService() {
             val lh = if (heights.isEmpty()) (box.height() / frame.sy).roundToInt() else heights[heights.size / 2]
             OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, lines.size.coerceAtLeast(1)), lines)
         }
-        val replacements = withContext(Dispatchers.Default) { translator.translate(blocks) }
+        val replacements = withContext(Dispatchers.Default) { translator.translate(blocks, gameArea(frame)) }
         diag.blocks = blocks.size
         diag.translated = replacements.size
         diag.sample = blocks.maxByOrNull { it.whole.text.length }?.whole?.text?.take(60) ?: ""
@@ -189,9 +189,15 @@ class SeamlessTranslationService : AccessibilityService() {
                 .map { it.source.lineHeight }
                 .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
             newPlans.clear()
-            replacements.map { r -> paint(r, frame, dialogueLh) }.also {
-                lastPlans.clear(); lastPlans.putAll(newPlans)
+            // Dialogue first; a name or caption that would cover an already placed label is dropped.
+            val placed = ArrayList<PaintedLabel>()
+            for (r in replacements) {
+                val l = paint(r, frame, dialogueLh)
+                if (placed.any { overlaps(it.plan.bounds, l.plan.bounds) }) continue
+                placed += l
             }
+            lastPlans.clear(); lastPlans.putAll(newPlans)
+            placed
         }
         canvas?.show(labels)
     }
@@ -212,6 +218,21 @@ class SeamlessTranslationService : AccessibilityService() {
             color = palette.text,
         )
     }
+
+    /** True when the two boxes share more than a quarter of the smaller one. */
+    private fun overlaps(a: Rect, b: Rect): Boolean {
+        val i = Rect()
+        if (!i.setIntersect(a, b)) return false
+        val smaller = minOf(a.width() * a.height(), b.width() * b.height()).coerceAtLeast(1)
+        return i.width() * i.height() * 4 > smaller
+    }
+
+    private fun gameArea(f: Frame) = Rect(
+        f.offsetX,
+        f.offsetY,
+        f.offsetX + (f.bitmap.width / f.sx).roundToInt(),
+        f.offsetY + (f.bitmap.height / f.sy).roundToInt(),
+    )
 
     private val lastPlans = HashMap<String, Pair<Rect, LabelPlan>>()
     private val newPlans = HashMap<String, Pair<Rect, LabelPlan>>()

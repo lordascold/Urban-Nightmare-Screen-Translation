@@ -37,6 +37,7 @@ class StringRepository @Inject constructor(
             val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
             if (prefs.getLong(KEY_EN_VERSION, -1) == version && dao.enCount() > 0) return@withContext dao.enCount()
             dao.clearEn()
+            speakerCache = null
             val tmp = File(context.cacheDir, ASSET)
             context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
             ZipFile(tmp).use { zip ->
@@ -105,13 +106,36 @@ class StringRepository @Inject constructor(
     suspend fun searchEnglish(query: String, limit: Int): List<ReferenceCandidate> =
         withContext(Dispatchers.IO) {
             runCatching { dao.searchEn(query, limit) }.getOrDefault(emptyList())
-                .map { ReferenceCandidate(it.path, it.normalized) }
+                .map { ReferenceCandidate(it.path, it.normalized, it.rowId) }
         }
+
+    /** Reference rows [from]..[to] (the lines that follow a story line). */
+    suspend fun englishRows(from: Int, to: Int): List<ReferenceCandidate> =
+        withContext(Dispatchers.IO) {
+            dao.enRows(from, to).map { ReferenceCandidate(it.path, it.normalized, it.rowId) }
+        }
+
+    private var speakerCache: List<ReferenceCandidate>? = null
+
+    /** Every speaker name and title (a few thousand short strings), kept in memory. */
+    suspend fun speakers(): List<ReferenceCandidate> = speakerCache
+        ?: withContext(Dispatchers.IO) {
+            dao.enSpeakers().map { ReferenceCandidate(it.path, it.normalized, it.rowId) }
+        }.also { if (it.isNotEmpty()) speakerCache = it }
 
     suspend fun translations(localizationId: String, paths: List<String>): Map<String, String> =
         withContext(Dispatchers.IO) {
             if (paths.isEmpty()) return@withContext emptyMap()
-            paths.chunked(400).flatMap { dao.trFor(localizationId, it) }.associate { it.path to it.text }
+            val found = paths.chunked(400).flatMap { dao.trFor(localizationId, it) }
+                .associate { it.path to it.text }.toMutableMap()
+            // Packs name the speaker table differently ("ScenarioModelCodes", "...-AutoCreated", "RU_..."):
+            // look such strings up by their id inside any file of that kind.
+            for (p in paths) {
+                if (p in found || !p.startsWith("ScenarioModelCodes")) continue
+                val tail = p.substringAfter('|').replace("%", "")
+                dao.trLike(localizationId, "%ScenarioModelCodes%|$tail").firstOrNull()?.let { found[p] = it.text }
+            }
+            found
         }
 
     private inline fun forEachJson(zip: ZipFile, prefix: String, block: (String, JsonElement) -> Unit) {
