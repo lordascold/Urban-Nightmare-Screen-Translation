@@ -16,8 +16,9 @@ data class OcrBlock(val whole: OcrText, val lines: List<OcrText>)
 data class Replacement(val source: OcrText, val text: String, val partial: Boolean)
 
 /**
- * Maps everything the recogniser read on screen to the active pack's strings: dialogue, names,
- * menus, buttons, skills, battle text. Results are cached by normalized text.
+ * Maps story text the recogniser read on screen to the active pack's lines: whole dialogue
+ * paragraphs first, then speaker names and places, but those only while a story line is on
+ * screen (so menus that happen to share a word with the script are left alone).
  */
 @Singleton
 class ScreenTranslator @Inject constructor(
@@ -37,31 +38,50 @@ class ScreenTranslator @Inject constructor(
         return strings.hasPack(id)
     }
 
-    suspend fun translate(blocks: List<OcrBlock>): List<Replacement> {
+    private var storySeenAt = 0L
+
+    suspend fun translate(blocks: List<OcrBlock>, now: Long = System.currentTimeMillis()): List<Replacement> {
         val active = settings.settings.first().activeLocalizationId ?: return emptyList()
         if (cacheKey != active) {
             cache.clear(); cacheKey = active; lastStory = null
         }
+        val lines = blocks.flatMap { b -> b.lines.ifEmpty { listOf(b.whole) } }
         val out = ArrayList<Replacement>()
-        for (block in blocks) {
-            val whole = lookup(active, block.whole)
-            if (whole != null) {
-                out += whole
-                continue
+        val used = HashSet<OcrText>()
+
+        // 1. Dialogue: whole paragraphs (rows re-joined), then any longer piece left over.
+        for (p in Paragraphs.build(lines) + lines) {
+            if (p in used || words(p) < 4) continue
+            if (lines.any { it in used && Rect.intersects(it.bounds, p.bounds) }) continue
+            val r = lookup(active, p) ?: continue
+            out += r.r
+            used += p
+            lines.filterTo(used) { Rect.intersects(it.bounds, p.bounds) }
+        }
+        if (out.isNotEmpty()) storySeenAt = now
+
+        // 2. Names, places and short lines, only during a story scene (never in menus).
+        if (now - storySeenAt <= STORY_GRACE_MS) {
+            for (l in lines) {
+                if (l in used || words(l) > 3) continue
+                lookup(active, l)?.let { out += it.r }
             }
-            if (block.lines.size > 1) block.lines.mapNotNullTo(out) { lookup(active, it) }
         }
         return out
     }
 
-    private suspend fun lookup(active: String, piece: OcrText): Replacement? {
+    private fun words(t: OcrText) = TextNormalizer.normalize(t.text).split(' ').count { it.isNotEmpty() }
+
+    private class Hit(val r: Replacement, val path: String)
+
+    private suspend fun lookup(active: String, piece: OcrText): Hit? {
         val norm = TextNormalizer.normalize(piece.text)
         if (norm.length < 2 || norm.none { it in 'a'..'z' }) return null
         val hit = if (cache.containsKey(norm)) cache[norm] else find(active, norm).also { cache[norm] = it }
         hit ?: return null
-        if (hit.second.path.startsWith("StoryData/")) lastStory = hit.second
+        if (hit.second.path.substringAfterLast('/') == "content") lastStory = hit.second
         val text = StringRepository.expandKeywords(hit.first, strings.keywords(active))
-        return Replacement(piece, text, hit.second.partial)
+        return Hit(Replacement(piece, text, hit.second.partial), hit.second.path)
     }
 
     private suspend fun find(active: String, norm: String): Pair<String, LineMatch>? {
@@ -69,9 +89,11 @@ class ScreenTranslator @Inject constructor(
         return if (words <= 3) exact(active, norm) ?: fuzzyShort(active, norm) else fuzzy(active, norm)
     }
 
-    /** Short UI labels: the exact English string; the most common translation wins. */
+    /** Names and places: the exact English string; the most common translation wins. */
     private suspend fun exact(active: String, norm: String): Pair<String, LineMatch>? {
-        val rows = strings.searchEnglish("\"$norm\"", 300).filter { it.normalized == norm }
+        val rows = strings.searchEnglish("\"$norm\"", 300)
+            .filter { it.normalized == norm }
+            .sortedByDescending { it.path.substringAfterLast('/') in LABEL_FIELDS }
         if (rows.isEmpty()) return null
         val tr = strings.translations(active, rows.take(80).map { it.path })
         val best = tr.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null
@@ -125,5 +147,10 @@ class ScreenTranslator @Inject constructor(
         val tr = strings.translations(active, top.map { it.path })
         val m = top.firstOrNull { tr.containsKey(it.path) } ?: return null
         return tr.getValue(m.path) to m
+    }
+
+    companion object {
+        private const val STORY_GRACE_MS = 2500L
+        private val LABEL_FIELDS = setOf("teller", "title", "place", "name", "nickName")
     }
 }

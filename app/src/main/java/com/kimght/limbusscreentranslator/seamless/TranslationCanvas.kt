@@ -53,7 +53,7 @@ class TranslationCanvas(context: Context) : View(context) {
             val p = l.plan
             val padX = max(1, p.padX)
             val layout = layouts.getOrPut(l) {
-                LabelLayout.layout(l.text, p.textSize, l.bounds.width() - 2 * padX, p.dialogue, p.centered).also {
+                LabelLayout.layout(l.text, p.textSize, l.bounds.width() - 2 * padX + (if (p.dialogue) 0 else 4), p.dialogue, p.centered).also {
                     it.paint.color = l.color
                     it.paint.setShadowLayer(1.5f, 0f, 1f, 0x99000000.toInt())
                 }

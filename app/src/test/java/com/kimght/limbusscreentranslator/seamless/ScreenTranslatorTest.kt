@@ -24,7 +24,13 @@ import kotlin.time.Duration.Companion.minutes
 class ScreenTranslatorTest {
 
     private fun piece(text: String, lines: Int = 1) = OcrText(text, Rect(0, 0, 100, 20), 20, lines)
-    private fun block(text: String, lines: Int = 1) = OcrBlock(piece(text, lines), emptyList())
+    private var y = 0
+    private fun block(text: String, lines: Int = 1): OcrBlock {
+        // Each block on its own row far apart, so paragraphs don't merge them.
+        val p = OcrText(text, Rect(0, y, 100, y + 20), 20, lines)
+        y += 200
+        return OcrBlock(p, emptyList())
+    }
 
     @Test
     fun translatesWholeScreen() = runTest(timeout = 5.minutes) {

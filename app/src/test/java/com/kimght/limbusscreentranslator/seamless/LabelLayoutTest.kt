@@ -46,4 +46,25 @@ class LabelLayoutTest {
         assertTrue(FrameTools.frameDiff(a, b) > 4)
         assertEquals(0, FrameTools.frameDiff(a, a.copyOf()))
     }
+
+    @Test
+    fun nameNeverWraps() {
+        val src = OcrText("Older Brother", Rect(60, 700, 200, 740), 36, 1)
+        val plan = LabelLayout.plan(src, "Старший Брат", screen, null)
+        val layout = LabelLayout.layout("Старший Брат", plan.textSize, plan.bounds.width() - 2 * plan.padX + 4, false, plan.centered)
+        assertEquals(1, layout.lineCount)
+    }
+
+    @Test
+    fun splitDialogueRowsBecomeOneParagraph() {
+        val l1 = OcrText("You got lucky we caught you before you ran. If you had", Rect(200, 800, 1500, 840), 40, 1)
+        val l1b = OcrText("punishment", Rect(1540, 800, 1760, 840), 40, 1)
+        val l2 = OcrText("would've been doubled by the time we caught up to you.", Rect(200, 850, 1400, 890), 40, 1)
+        val name = OcrText("Sinclair", Rect(60, 760, 160, 790), 30, 1)
+        val paragraphs = Paragraphs.build(listOf(l1, l2, l1b, name))
+        val big = paragraphs.maxByOrNull { it.text.length }!!
+        assertEquals("You got lucky we caught you before you ran. If you had punishment would've been doubled by the time we caught up to you.", big.text)
+        assertEquals(Rect(200, 800, 1760, 890), big.bounds)
+        assertEquals(2, paragraphs.size)
+    }
 }
