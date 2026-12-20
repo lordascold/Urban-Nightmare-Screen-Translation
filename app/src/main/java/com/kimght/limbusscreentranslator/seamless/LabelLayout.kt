@@ -93,7 +93,11 @@ object LabelLayout {
                     if (centered) b.inset(-extra / 2, 0) else b.right += extra
                 }
                 b.intersect(screen)
-                return LabelPlan(b, size, centered, false, tier, padX)
+                // Never wrap a name or label: scale it to the width it has.
+                val avail = b.width() - 2 * padX
+                val need = w - 2 * padX
+                val fitted = if (need > avail && need > 0) size * avail / need * 0.98f else size
+                return LabelPlan(b, fitted, centered, false, tier, padX)
             }
         }
         return LabelPlan(box, textSize(baseTier, short), centered, false, baseTier, padX)
