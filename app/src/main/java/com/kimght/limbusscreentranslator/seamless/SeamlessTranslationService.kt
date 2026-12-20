@@ -181,43 +181,51 @@ class SeamlessTranslationService : AccessibilityService() {
         lastNorm = norm
 
         val labels = withContext(Dispatchers.Default) {
-            replacements.map { r -> paint(r, frame) }
+            // One size for all dialogue on screen: the median of the dialogue blocks, snapped.
+            val short = minOf(frame.screen.width(), frame.screen.height())
+            val dialogueTier = replacements.filter { LabelLayout.isDialogue(it.source) }
+                .map { LabelLayout.tierFor(it.source.lineHeight, short) }
+                .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
+            newPlans.clear()
+            replacements.map { r -> paint(r, frame, dialogueTier) }.also {
+                lastPlans.clear(); lastPlans.putAll(newPlans)
+            }
         }
         canvas?.show(labels)
     }
 
-    private fun paint(r: Replacement, frame: Frame): PaintedLabel {
-        val dialogue = r.source.lineCount >= 2 || r.source.text.length > 60
-        val pad = (r.source.lineHeight * 0.22f).roundToInt().coerceAtLeast(2)
-        val screenBox = Rect(r.source.bounds).apply {
-            inset(-pad, -pad / 2)
-            if (dialogue) bottom += (height() * 0.18f).roundToInt()
-            intersect(frame.screen)
-        }
-        val inBitmap = Rect(
-            ((screenBox.left - frame.offsetX) * frame.scale).roundToInt(),
-            ((screenBox.top - frame.offsetY) * frame.scale).roundToInt(),
-            ((screenBox.right - frame.offsetX) * frame.scale).roundToInt(),
-            ((screenBox.bottom - frame.offsetY) * frame.scale).roundToInt(),
-        )
-        val textBox = Rect(
-            ((r.source.bounds.left - frame.offsetX) * frame.scale).roundToInt(),
-            ((r.source.bounds.top - frame.offsetY) * frame.scale).roundToInt(),
-            ((r.source.bounds.right - frame.offsetX) * frame.scale).roundToInt(),
-            ((r.source.bounds.bottom - frame.offsetY) * frame.scale).roundToInt(),
-        )
+    private fun paint(r: Replacement, frame: Frame, dialogueTier: Int?): PaintedLabel {
+        val text = TextStyler.render(r.text)
+        // Same text in (almost) the same place as last frame: keep its exact box and size,
+        // so OCR jitter never makes labels twitch.
+        val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
+        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, dialogueTier)
+        newPlans[r.text] = r.source.bounds to plan
+        val textBox = toBitmap(r.source.bounds, frame)
         val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))
-        val centered = !dialogue && r.source.bounds.width() < frame.screen.width() / 4
         return PaintedLabel(
-            bounds = screenBox,
-            patch = FrameTools.inpaint(frame.bitmap, inBitmap),
-            text = TextStyler.render(r.text),
+            plan = plan,
+            patch = FrameTools.inpaint(frame.bitmap, toBitmap(plan.bounds, frame)),
+            text = text,
             color = palette.text,
-            lineHeight = r.source.lineHeight,
-            dialogue = dialogue,
-            centered = centered,
         )
     }
+
+    private val lastPlans = HashMap<String, Pair<Rect, LabelPlan>>()
+    private val newPlans = HashMap<String, Pair<Rect, LabelPlan>>()
+
+    private fun near(a: Rect, b: Rect, lineHeight: Int): Boolean {
+        val t = maxOf(4, lineHeight / 3)
+        return kotlin.math.abs(a.left - b.left) <= t && kotlin.math.abs(a.top - b.top) <= t &&
+            kotlin.math.abs(a.right - b.right) <= t * 2 && kotlin.math.abs(a.bottom - b.bottom) <= t
+    }
+
+    private fun toBitmap(r: Rect, f: Frame) = Rect(
+        ((r.left - f.offsetX) * f.scale).roundToInt(),
+        ((r.top - f.offsetY) * f.scale).roundToInt(),
+        ((r.right - f.offsetX) * f.scale).roundToInt(),
+        ((r.bottom - f.offsetY) * f.scale).roundToInt(),
+    )
 
     private fun toScreen(r: Rect, f: Frame) = Rect(
         (r.left / f.scale).roundToInt() + f.offsetX,
