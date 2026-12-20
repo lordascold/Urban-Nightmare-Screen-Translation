@@ -76,13 +76,17 @@ object LabelLayout {
         if (dialogue) {
             // Dialogue keeps the game's own size (median line height of the dialogue on screen).
             val lh = dialogueLineHeight ?: source.lineHeight
-            for (drop in 0..1) {
+            // A whole page (Dante's Notes) keeps to its area and steps the size down instead.
+            val page = source.lineCount >= 4
+            val steps = if (page) floatArrayOf(1f, 0.92f, 0.85f, 0.78f, 0.72f, 0.66f) else floatArrayOf(1f, 0.88f)
+            for (drop in steps.indices) {
                 val tier = baseTier
-                val size = lh * DIALOGUE_GLYPH * (if (drop == 0) 1f else 0.88f)
+                val size = lh * DIALOGUE_GLYPH * steps[drop]
                 val h = layout(text, size, box.width() - 2 * padX, true, centered).height + 2 * padY
                 // Room for three lines even when the English so far is one (typewriter).
-                val maxH = max((box.height() * 1.6f).roundToInt(), (lh * 3.6f).roundToInt() + 2 * padY)
-                if (h <= maxH || drop == 1) {
+                val maxH = if (page) (box.height() * 1.1f).roundToInt()
+                else max((box.height() * 1.6f).roundToInt(), (lh * 3.6f).roundToInt() + 2 * padY)
+                if (h <= maxH || drop == steps.lastIndex) {
                     val b = Rect(box).apply { bottom = top + max(box.height(), min(h, maxH)) }
                     b.intersect(screen)
                     return LabelPlan(b, size, centered, true, tier, padX)

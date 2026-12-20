@@ -66,6 +66,7 @@ class ScreenTranslator @Inject constructor(
         }
         val zones = Zones(area)
         val lines = blocks.flatMap { b -> b.lines.ifEmpty { listOf(b.whole) } }
+        notes(active, lines, now)?.let { return it }
         val dialogue = ArrayList<Replacement>()
         val used = HashSet<OcrText>()
         fun take(p: OcrText, r: Replacement) {
@@ -123,6 +124,87 @@ class ScreenTranslator @Inject constructor(
         }
         return dialogue + labels
     }
+
+    private var noteSeenAt = Long.MIN_VALUE / 2
+
+    /**
+     * Dante's Notes (Theater): a page is recognised by any of its bullets; the page's whole
+     * translation then replaces every row of it at once (packs don't keep the English line
+     * breaks, so bullets can't be paired one by one). Topic titles are translated on the note
+     * screen, or when a whole list of them is visible.
+     */
+    private suspend fun notes(active: String, lines: List<OcrText>, now: Long): List<Replacement>? {
+        val pages = LinkedHashMap<String, Pair<String, MutableList<OcrText>>>()
+        for (p in Paragraphs.build(lines) + lines) {
+            if (words(p) < 4) continue
+            val hit = cached(active, TextNormalizer.normalize(p.text)) ?: continue
+            val m = hit.second
+            if (!StringRepository.isNote(m.path) || m.score < 0.8) continue
+            pages.getOrPut(m.path.substringBefore('#')) { hit.first to ArrayList() }.second += p
+        }
+
+        // Grow each page over its unmatched rows (wrapped bullet tails) in the same column.
+        val pieces = ArrayList<Pair<String, MutableList<OcrText>>>()
+        for ((text, members) in pages.values) {
+            val r = Rect(members.first().bounds)
+            members.forEach { r.union(it.bounds) }
+            val lh = members.map { it.lineHeight }.sorted()[members.size / 2].coerceAtLeast(1)
+            var grew = true
+            while (grew) {
+                grew = false
+                for (l in lines) {
+                    if (r.contains(l.bounds)) continue
+                    val column = kotlin.math.abs(l.bounds.left - r.left) <= lh * 3
+                    val near = l.bounds.top <= r.bottom + lh * 1.6f && l.bounds.bottom >= r.top - lh * 1.6f
+                    if (column && near) { r.union(l.bounds); members += l; grew = true }
+                }
+            }
+            val box = OcrText(text, r, lh, 0)
+            pieces += text to arrayListOf(box)
+        }
+        // Pages shown one under the other that touch: one block, texts in reading order.
+        val merged = ArrayList<OcrText>()
+        for ((text, list) in pieces.sortedBy { it.second.first().bounds.top }) {
+            val b = list.first()
+            val prev = merged.lastOrNull()
+            if (prev != null && Rect.intersects(prev.bounds, b.bounds)) {
+                merged[merged.lastIndex] = prev.copy(text = prev.text + "\n" + text, bounds = Rect(prev.bounds).apply { union(b.bounds) })
+            } else {
+                merged += b.copy(text = text)
+            }
+        }
+        val out = ArrayList<Replacement>()
+        for (b in merged) {
+            val rows = lines.count { b.bounds.contains(it.bounds) }.coerceAtLeast(1)
+            val src = b.copy(lineCount = rows)
+            out += Replacement(src, StringRepository.expandKeywords(b.text, strings.keywords(active)), false, true)
+        }
+        if (out.isNotEmpty()) noteSeenAt = now
+
+        val titles = ArrayList<Pair<Replacement, Double>>()
+        for (l in lines) {
+            if (out.any { Rect.intersects(it.source.bounds, l.bounds) } || words(l) > 5) continue
+            val norm = TextNormalizer.normalize(l.text)
+            if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
+            val own = strings.labels()[norm].orEmpty().filter { isNoteTitle(it.path) }
+            val hit = translateLabel(active, own, 1.0)
+                ?: label(active, norm)?.takeIf { isNoteTitle(it.second.path) }
+                ?: continue
+            titles += Replacement(l, hit.first, false) to hit.second.score
+        }
+        val exact = titles.filter { it.second >= 1.0 }.map { it.first }
+        return when {
+            out.isNotEmpty() || (now - noteSeenAt <= NOTE_MS && titles.isNotEmpty()) -> out + titles.map { it.first }
+            exact.size >= 4 -> {
+                noteSeenAt = now
+                exact
+            }
+            else -> null
+        }
+    }
+
+    private fun isNoteTitle(path: String) =
+        StringRepository.isNote(path) && !path.startsWith("StoryTheaterDanteNoteDetail")
 
     /** Screen zones of the story scene, as fractions of the game picture. */
     private class Zones(val area: Rect) {
@@ -296,6 +378,7 @@ class ScreenTranslator @Inject constructor(
         private const val START_WORDS = 6
         private const val START_SCORE = 0.80
         private const val NEXT_LINES = 6
+        private const val NOTE_MS = 15_000L
         private val LABEL_FIELDS = setOf("teller", "title", "place", "name", "nickName")
 
         /** Slogans and captions outside the story that also occur in a story file. */
