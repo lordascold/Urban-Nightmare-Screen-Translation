@@ -33,20 +33,24 @@ object TextNormalizer {
     }
 }
 
-/** A line of the English reference script. */
+/** An English game string: its path in the localization files and its normalized words. */
 data class ReferenceCandidate(
-    val scenarioCode: String,
-    val lineIndex: Int,
+    val path: String,
     val normalized: String,
 )
 
 data class LineMatch(
-    val scenarioCode: String,
-    val lineIndex: Int,
+    val path: String,
     val score: Double,
     /** True when the on-screen text is only the beginning of the line (typewriter effect). */
     val partial: Boolean,
-)
+) {
+    /** File part of the path ("StoryData/4D201B"), used to prefer lines of the current scene. */
+    val file: String get() = path.substringBefore('|')
+
+    /** Numeric list id right after the file (story line id), or null. */
+    val order: Int? get() = path.substringAfter('|').split('/').getOrNull(1)?.toIntOrNull()
+}
 
 /**
  * Scores OCR output against candidate reference lines. Tolerates OCR noise (edit distance) and
@@ -83,15 +87,20 @@ object LineMatcher {
                 partial = true
             }
         }
-        if (previous != null && previous.scenarioCode == c.scenarioCode) {
-            val d = c.lineIndex - previous.lineIndex
-            s += when (d) {
-                0, 1 -> 0.05
-                in 2..4 -> 0.03
-                else -> 0.01
-            }
+        val m = LineMatch(c.path, s, partial)
+        if (previous != null && previous.file == m.file) {
+            val a = previous.order
+            val b = m.order
+            val d = if (a != null && b != null) b - a else Int.MAX_VALUE
+            return m.copy(
+                score = s + when (d) {
+                    0, 1 -> 0.05
+                    in 2..4 -> 0.03
+                    else -> 0.01
+                },
+            )
         }
-        return LineMatch(c.scenarioCode, c.lineIndex, s, partial)
+        return m
     }
 
     /** 1 - normalized Levenshtein distance. */

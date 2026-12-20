@@ -8,7 +8,7 @@ import org.junit.Test
 class LineMatcherTest {
 
     private fun c(code: String, i: Int, text: String) =
-        ReferenceCandidate(code, i, TextNormalizer.normalize(text))
+        ReferenceCandidate("StoryData/$code|dataList/$i/content", TextNormalizer.normalize(text))
 
     private val script = listOf(
         c("4D201B", 0, "Flowers fell, and all things began to make busy steps."),
@@ -26,7 +26,7 @@ class LineMatcherTest {
     fun matchesNoisyOcr() {
         val ocr = TextNormalizer.normalize("More peop1e are visiting us each day, and twice the n0ise fills the air")
         val m = LineMatcher.best(ocr, script)!!
-        assertEquals(1, m.lineIndex)
+        assertEquals(1, m.order)
         assertTrue(!m.partial)
     }
 
@@ -34,7 +34,7 @@ class LineMatcherTest {
     fun matchesTypewriterPrefix() {
         val ocr = TextNormalizer.normalize("This isn't supposed to be a down")
         val m = LineMatcher.best(ocr, script)!!
-        assertEquals(2, m.lineIndex)
+        assertEquals(2, m.order)
         assertTrue(m.partial)
     }
 
@@ -46,9 +46,9 @@ class LineMatcherTest {
     @Test
     fun prefersNextLineOfCurrentScenario() {
         val dup = script + c("9X999A", 7, "Nine was the right amount of people.")
-        val prev = LineMatch("4D201B", 2, 1.0, false)
+        val prev = LineMatch("StoryData/4D201B|dataList/2/content", 1.0, false)
         val m = LineMatcher.best(TextNormalizer.normalize("Nine was the right amount of people."), dup, prev)!!
-        assertEquals("4D201B", m.scenarioCode)
+        assertEquals("StoryData/4D201B", m.file)
     }
 
     @Test

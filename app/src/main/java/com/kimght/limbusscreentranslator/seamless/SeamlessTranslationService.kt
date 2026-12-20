@@ -1,10 +1,8 @@
 package com.kimght.limbusscreentranslator.seamless
 
 import android.accessibilityservice.AccessibilityService
-import android.accessibilityservice.GestureDescription
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Path
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -32,42 +30,47 @@ import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
 
 /**
- * Built-in translation mode. Reads the game's dialogue off the screen (on-device OCR), finds the
- * line in the English script, and paints the active pack's Russian line over the original text
- * box. The game's files and process are never touched.
+ * Built-in translation. Reads everything on the game's screen with on-device OCR, finds each piece
+ * of text among the game's English strings and repaints it in place with the active pack's
+ * translation: dialogue, names, menus, buttons, battle. The game's files and process are untouched.
  *
- * Android 14+: the game's window is captured on its own, so our overlay never hides the English
- * text from the recogniser and taps fall straight through to the game.
- * Android 11-13: only the whole screen can be captured, so the overlay takes the tap, steps aside,
- * replays the tap to the game and reappears with the next line.
+ * Android 14+: the game's window is captured on its own, so the translation layer never hides the
+ * English text from the recogniser and every tap goes straight to the game.
+ * Android 11-13: only the whole screen can be captured, so the layer steps aside for a moment
+ * whenever a new frame is read.
  */
 @AndroidEntryPoint
 class SeamlessTranslationService : AccessibilityService() {
 
     @Inject
-    lateinit var engine: SeamlessEngine
+    lateinit var translator: ScreenTranslator
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainExecutor = Executor { Handler(Looper.getMainLooper()).post(it) }
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     private val passive = Build.VERSION.SDK_INT >= 34
-    private var overlay: SeamlessOverlay? = null
+    private var canvas: TranslationCanvas? = null
 
     @Volatile
     private var foregroundPackage: String? = null
     private var lastThumb: IntArray? = null
     private var lastNorm: String? = null
-    private var misses = 0
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         running = true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        overlay = SeamlessOverlay(this, if (passive) null else ::onOverlayTap)
+        addCanvas()
         scope.launch {
-            runCatching { engine.prepare() }.onFailure { Log.e(TAG, "reference index", it) }
+            status = Status.PREPARING
+            runCatching { translator.prepare() }.onFailure { Log.e(TAG, "english strings", it) }
+            status = Status.READY
             loop()
         }
     }
@@ -78,7 +81,7 @@ class SeamlessTranslationService : AccessibilityService() {
         if (pkg == packageName || pkg.startsWith("com.android.systemui")) return
         foregroundPackage = pkg
         if (pkg != GAME_PACKAGE) {
-            overlay?.hide()
+            canvas?.clear()
             lastThumb = null
         }
     }
@@ -88,35 +91,53 @@ class SeamlessTranslationService : AccessibilityService() {
     override fun onDestroy() {
         running = false
         scope.cancel()
-        overlay?.destroy()
-        overlay = null
+        canvas?.let { c -> runCatching { getSystemService(WindowManager::class.java).removeView(c) } }
+        canvas = null
         runCatching { recognizer.close() }
         super.onDestroy()
+    }
+
+    private fun addCanvas() {
+        val view = TranslationCanvas(this)
+        val p = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
+            title = "LimbusTranslation"
+        }
+        getSystemService(WindowManager::class.java).addView(view, p)
+        canvas = view
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun loop() {
         while (scope.isActive) {
             if (!isEnabled(this)) {
-                overlay?.hide()
+                canvas?.clear()
                 delay(1000)
-                continue
-            }
-            // Android 11-13: while the translation is up, the game is waiting for the player's tap.
-            if (!passive && overlay?.isShowing == true) {
-                delay(250)
                 continue
             }
             val frame = runCatching { capture() }.getOrNull()
             if (frame == null) {
-                overlay?.hide()
+                canvas?.clear()
                 lastThumb = null
                 delay(800)
                 continue
             }
             runCatching { process(frame) }.onFailure { Log.w(TAG, "frame", it) }
             frame.bitmap.recycle()
-            delay(INTERVAL_MS)
+            // Android 11-13 must hide the layer to look under it: do that rarely while it is up.
+            delay(if (!passive && canvas?.hasLabels == true) SLOW_INTERVAL_MS else INTERVAL_MS)
         }
     }
 
@@ -124,43 +145,71 @@ class SeamlessTranslationService : AccessibilityService() {
 
     private suspend fun process(frame: Frame) {
         val thumb = withContext(Dispatchers.Default) { FrameTools.thumbnail(frame.bitmap) }
-        if (FrameTools.sameFrame(lastThumb, thumb)) return
+        val diff = FrameTools.frameDiff(lastThumb, thumb)
+        if (diff <= 3) return
         lastThumb = thumb
+        // A different screen: drop stale labels at once rather than after recognition.
+        if (passive && diff >= SCENE_CHANGE_DIFF) canvas?.clear()
 
         val text = recognize(frame.bitmap) ?: return
         val blocks = text.textBlocks.mapNotNull { b ->
             val box = b.boundingBox ?: return@mapNotNull null
-            val heights = b.lines.mapNotNull { it.boundingBox?.height() }.sorted()
-            val lh = if (heights.isEmpty()) box.height() else heights[heights.size / 2]
-            OcrBlock(b.text.replace('\n', ' '), toScreen(box, frame), (lh / frame.scale).roundToInt())
+            val lines = b.lines.mapNotNull { l ->
+                val lb = l.boundingBox ?: return@mapNotNull null
+                OcrText(l.text, toScreen(lb, frame), (lb.height() / frame.scale).roundToInt(), 1)
+            }
+            val heights = lines.map { it.lineHeight }.sorted()
+            val lh = if (heights.isEmpty()) (box.height() / frame.scale).roundToInt() else heights[heights.size / 2]
+            OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, lines.size.coerceAtLeast(1)), lines)
         }
-        val resolved = withContext(Dispatchers.Default) { engine.resolve(blocks) }
-        if (resolved == null) {
-            if (++misses >= 2) overlay?.hide()
-            lastNorm = null
-            return
-        }
-        misses = 0
+        val replacements = withContext(Dispatchers.Default) { translator.translate(blocks) }
 
-        // Full-screen capture can't see under our overlay: wait for the typewriter to finish.
-        val norm = blocks.joinToString(" ") { TextNormalizer.normalize(it.text) }
-        if (!passive && resolved.match.partial && norm != lastNorm) {
+        // Full-screen capture: wait for the typewriter reveal to settle before painting.
+        val norm = replacements.joinToString("|") { it.source.text }
+        if (!passive && replacements.any { it.partial } && norm != lastNorm) {
             lastNorm = norm
             lastThumb = null
             return
         }
         lastNorm = norm
 
-        val inBitmap = Rect(
-            ((resolved.textBounds.left - frame.offsetX) * frame.scale).roundToInt(),
-            ((resolved.textBounds.top - frame.offsetY) * frame.scale).roundToInt(),
-            ((resolved.textBounds.right - frame.offsetX) * frame.scale).roundToInt(),
-            ((resolved.textBounds.bottom - frame.offsetY) * frame.scale).roundToInt(),
-        )
-        val palette = withContext(Dispatchers.Default) {
-            FrameTools.palette(frame.bitmap, FrameTools.clampRect(inBitmap, frame.bitmap.width, frame.bitmap.height))
+        val labels = withContext(Dispatchers.Default) {
+            replacements.map { r -> paint(r, frame) }
         }
-        overlay?.show(resolved, palette, frame.screen)
+        canvas?.show(labels)
+    }
+
+    private fun paint(r: Replacement, frame: Frame): PaintedLabel {
+        val dialogue = r.source.lineCount >= 2 || r.source.text.length > 60
+        val pad = (r.source.lineHeight * 0.22f).roundToInt().coerceAtLeast(2)
+        val screenBox = Rect(r.source.bounds).apply {
+            inset(-pad, -pad / 2)
+            if (dialogue) bottom += (height() * 0.18f).roundToInt()
+            intersect(frame.screen)
+        }
+        val inBitmap = Rect(
+            ((screenBox.left - frame.offsetX) * frame.scale).roundToInt(),
+            ((screenBox.top - frame.offsetY) * frame.scale).roundToInt(),
+            ((screenBox.right - frame.offsetX) * frame.scale).roundToInt(),
+            ((screenBox.bottom - frame.offsetY) * frame.scale).roundToInt(),
+        )
+        val textBox = Rect(
+            ((r.source.bounds.left - frame.offsetX) * frame.scale).roundToInt(),
+            ((r.source.bounds.top - frame.offsetY) * frame.scale).roundToInt(),
+            ((r.source.bounds.right - frame.offsetX) * frame.scale).roundToInt(),
+            ((r.source.bounds.bottom - frame.offsetY) * frame.scale).roundToInt(),
+        )
+        val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))
+        val centered = !dialogue && r.source.bounds.width() < frame.screen.width() / 4
+        return PaintedLabel(
+            bounds = screenBox,
+            patch = FrameTools.inpaint(frame.bitmap, inBitmap),
+            text = TextStyler.render(r.text),
+            color = palette.text,
+            lineHeight = r.source.lineHeight,
+            dialogue = dialogue,
+            centered = centered,
+        )
     }
 
     private fun toScreen(r: Rect, f: Frame) = Rect(
@@ -189,9 +238,17 @@ class SeamlessTranslationService : AccessibilityService() {
             return frameOf(bmp, bounds.left, bounds.top, screen)
         }
         if (foregroundPackage != GAME_PACKAGE) return null
+        val c = canvas
+        val hide = c != null && c.hasLabels
+        if (hide) {
+            c!!.visibility = View.INVISIBLE
+            delay(48)
+        }
         val bmp = suspendCancellableCoroutine<Bitmap?> { cont ->
             takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, screenshotCallback { cont.resume(it) })
-        } ?: return null
+        }
+        if (hide) c!!.visibility = View.VISIBLE
+        bmp ?: return null
         return frameOf(bmp, 0, 0, screen)
     }
 
@@ -222,31 +279,27 @@ class SeamlessTranslationService : AccessibilityService() {
     }
 
     private fun screenRect(): Rect {
-        val wm = getSystemService(android.view.WindowManager::class.java)
+        val wm = getSystemService(WindowManager::class.java)
         return Rect(wm.maximumWindowMetrics.bounds)
     }
 
-    /** Android 11-13: hide, replay the player's tap to the game, then look for the next line. */
-    private fun onOverlayTap(x: Float, y: Float) {
-        overlay?.hide()
-        lastThumb = null
-        lastNorm = null
-        Handler(Looper.getMainLooper()).postDelayed({
-            val path = Path().apply { moveTo(x, y) }
-            val stroke = GestureDescription.StrokeDescription(path, 0, 40)
-            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
-        }, 60)
-    }
+    enum class Status { OFF, PREPARING, READY }
 
     companion object {
         const val GAME_PACKAGE = "com.ProjectMoon.LimbusCompany"
         private const val TAG = "SeamlessTranslation"
         private const val INTERVAL_MS = 300L
+        private const val SLOW_INTERVAL_MS = 1200L
+        private const val SCENE_CHANGE_DIFF = 28
         private const val PREFS = "seamless"
         private const val KEY_ENABLED = "enabled"
 
         @Volatile
         var running: Boolean = false
+            private set
+
+        @Volatile
+        var status: Status = Status.OFF
             private set
 
         fun isEnabled(context: Context): Boolean =

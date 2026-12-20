@@ -23,10 +23,12 @@ object InstallModule {
         @ApplicationContext context: Context,
         downloader: Downloader,
         writer: PackContentWriter,
+        strings: com.kimght.limbusscreentranslator.seamless.StringRepository,
     ): PackInstaller = PackInstaller(
         downloader = downloader,
         writer = writer,
         cacheRoot = context.cacheDir,
+        stringsSink = strings,
     )
 }
 

@@ -79,6 +79,8 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
         Text(text = stringResource(R.string.seamless_description), color = Limbus300, fontSize = 13.sp)
         val status = when {
             !supported -> R.string.seamless_status_unsupported
+            serviceOn && SeamlessTranslationService.status == SeamlessTranslationService.Status.PREPARING ->
+                R.string.seamless_status_preparing
             serviceOn -> R.string.seamless_status_on
             else -> R.string.seamless_status_off
         }
@@ -116,10 +118,5 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
     }
 }
 
-private fun isServiceEnabled(context: Context): Boolean {
-    val expected = ComponentName(context, SeamlessTranslationService::class.java)
-    val enabled = AndroidSettings.Secure.getString(
-        context.contentResolver, AndroidSettings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-    ) ?: return false
-    return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
-}
+private fun isServiceEnabled(context: Context): Boolean =
+    com.kimght.limbusscreentranslator.seamless.SeamlessSetup.isServiceEnabled(context)
