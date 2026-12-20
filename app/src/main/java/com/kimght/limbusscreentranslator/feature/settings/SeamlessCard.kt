@@ -52,6 +52,13 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
     val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+    var diagnostics by remember { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            diagnostics = SeamlessTranslationService.diag.summary()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
 
     Column(
         modifier
@@ -113,6 +120,14 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
                 )
             }
             Text(text = stringResource(R.string.seamless_hint), color = Limbus500, fontSize = 12.sp)
+            if (serviceOn) {
+                Text(
+                    text = stringResource(R.string.seamless_diagnostics) + "\n" + diagnostics,
+                    color = Limbus500,
+                    fontFamily = MonoFontFamily,
+                    fontSize = 11.sp,
+                )
+            }
         }
         Spacer(Modifier.size(0.dp))
     }

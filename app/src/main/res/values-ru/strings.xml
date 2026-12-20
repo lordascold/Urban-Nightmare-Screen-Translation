@@ -132,4 +132,5 @@
     <string name="seamless_pack_reinstall">Переустановите активный пак один раз: эта версия также загружает из него текст меню и боя.</string>
     <string name="seamless_game_missing">Limbus Company не установлена</string>
     <string name="seamless_status_preparing">● Подготовка английского текста (первый запуск, меньше минуты)…</string>
+    <string name="seamless_diagnostics">Диагностика (если в игре ничего не переводится, поиграйте минуту и пришлите скриншот этого блока):</string>
 </resources>
