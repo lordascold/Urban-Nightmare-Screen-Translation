@@ -47,6 +47,43 @@ object FrameTools {
         return worst
     }
 
+    /** Mean luminance of an 8x3 grid over [box]: enough to tell whether the text there moved. */
+    fun regionSignature(bitmap: Bitmap, box: Rect): IntArray {
+        val out = IntArray(SIG_W * SIG_H)
+        if (box.width() <= 0 || box.height() <= 0) return out
+        for (gy in 0 until SIG_H) for (gx in 0 until SIG_W) {
+            val x0 = box.left + box.width() * gx / SIG_W
+            val x1 = max(x0 + 1, box.left + box.width() * (gx + 1) / SIG_W)
+            val y0 = box.top + box.height() * gy / SIG_H
+            val y1 = max(y0 + 1, box.top + box.height() * (gy + 1) / SIG_H)
+            var sum = 0
+            var n = 0
+            var y = y0
+            while (y < y1) {
+                var x = x0
+                while (x < x1) {
+                    sum += luminance(bitmap.getPixel(x.coerceAtMost(bitmap.width - 1), y.coerceAtMost(bitmap.height - 1)))
+                    n++
+                    x += 2
+                }
+                y += 2
+            }
+            out[gy * SIG_W + gx] = if (n == 0) 0 else sum / n
+        }
+        return out
+    }
+
+    /** Largest cell difference between two region signatures. */
+    fun signatureDiff(a: IntArray, b: IntArray): Int {
+        if (a.size != b.size) return 255
+        var worst = 0
+        for (i in a.indices) worst = max(worst, abs(a[i] - b[i]))
+        return worst
+    }
+
+    private const val SIG_W = 8
+    private const val SIG_H = 3
+
     /** Share of 10x10 thumbnail cells whose mean luminance moved noticeably (scrolling, cuts). */
     fun changedShare(a: IntArray?, b: IntArray): Float {
         if (a == null || a.size != b.size) return 0f
