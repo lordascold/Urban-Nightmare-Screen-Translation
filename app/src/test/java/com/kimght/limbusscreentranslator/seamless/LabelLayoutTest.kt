@@ -67,4 +67,17 @@ class LabelLayoutTest {
         assertEquals(Rect(200, 800, 1760, 890), big.bounds)
         assertEquals(2, paragraphs.size)
     }
+
+    @Test
+    fun scrolledListIsSeenUnderALabel() {
+        val bmp = android.graphics.Bitmap.createBitmap(200, 100, android.graphics.Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.BLACK)
+        for (y in 40 until 50) for (x in 20 until 180) bmp.setPixel(x, y, android.graphics.Color.WHITE)
+        val box = Rect(10, 30, 190, 60)
+        val before = FrameTools.regionSignature(bmp, box)
+        assertEquals(0, FrameTools.signatureDiff(before, FrameTools.regionSignature(bmp, box)))
+        bmp.eraseColor(android.graphics.Color.BLACK)
+        for (y in 52 until 62) for (x in 20 until 180) bmp.setPixel(x, y, android.graphics.Color.WHITE)
+        assertTrue(FrameTools.signatureDiff(before, FrameTools.regionSignature(bmp, box)) > 14)
+    }
 }

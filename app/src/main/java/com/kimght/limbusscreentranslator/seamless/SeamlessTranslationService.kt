@@ -85,6 +85,7 @@ class SeamlessTranslationService : AccessibilityService() {
         diag.foreground = pkg.substringAfterLast('.')
         if (pkg != GAME_PACKAGE) {
             canvas?.clear()
+            shown = emptyList()
             lastThumb = null
         }
     }
@@ -127,6 +128,7 @@ class SeamlessTranslationService : AccessibilityService() {
         while (scope.isActive) {
             if (!isEnabled(this)) {
                 canvas?.clear()
+                shown = emptyList()
                 delay(1000)
                 continue
             }
@@ -137,6 +139,7 @@ class SeamlessTranslationService : AccessibilityService() {
                 if (foregroundPackage == GAME_PACKAGE) diag.captureFailures++
                 if (++failedCaptures >= 4 || foregroundPackage != GAME_PACKAGE) {
                     canvas?.clear()
+                    shown = emptyList()
                     lastThumb = null
                 }
                 delay(400)
@@ -166,9 +169,21 @@ class SeamlessTranslationService : AccessibilityService() {
         prevThumb = thumb
         if (moving) {
             canvas?.clear()
+            shown = emptyList()
             lastPlans.clear()
             lastThumb = null
             return
+        }
+        // A list scrolled under a label (too small to count as motion): that label now covers
+        // other text. Take it down at once; the screen is read again when it holds still.
+        if (shown.isNotEmpty()) {
+            val (still, moved) = withContext(Dispatchers.Default) { shown.partition { unchanged(it, frame) } }
+            if (moved.isNotEmpty()) {
+                shown = still
+                canvas?.show(still.map { it.label })
+                lastThumb = null
+                return
+            }
         }
         val diff = FrameTools.frameDiff(lastThumb, thumb)
         if (diff <= 4) return
@@ -207,16 +222,44 @@ class SeamlessTranslationService : AccessibilityService() {
                 .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
             newPlans.clear()
             // Dialogue first; a name or caption that would cover an already placed label is dropped.
-            val placed = ArrayList<PaintedLabel>()
+            val placed = ArrayList<Shown>()
             for (r in replacements) {
                 val l = paint(r, frame, dialogueLh)
-                if (placed.any { overlaps(it.plan.bounds, l.plan.bounds) }) continue
-                placed += l
+                if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) continue
+                // Typewriter lines change under their label by design: never checked for motion.
+                val watched = !(r.storyLine && !r.note)
+                placed += Shown(l, r.source.bounds, if (watched) signature(r.source.bounds, frame) else null)
             }
             lastPlans.clear(); lastPlans.putAll(newPlans)
             placed
         }
-        canvas?.show(labels)
+        // Reading the screen takes a moment: if a list moved meanwhile, labels painted from the
+        // old frame would sit on the wrong rows. Check against a fresh frame before showing.
+        var ready: List<Shown> = labels
+        if (passive && labels.any { it.sig != null }) {
+            val fresh = runCatching { capture() }.getOrNull()
+            if (fresh != null) {
+                ready = withContext(Dispatchers.Default) { labels.filter { unchanged(it, fresh) } }
+                fresh.bitmap.recycle()
+                if (ready.size < labels.size) lastThumb = null
+            }
+        }
+        labels.filter { it !in ready }.forEach { it.label.patch.recycle() }
+        shown = ready
+        canvas?.show(ready.map { it.label })
+    }
+
+    /** A label on screen, with a fingerprint of the game text under it (null: not watched). */
+    private class Shown(val label: PaintedLabel, val source: Rect, val sig: IntArray?)
+
+    @Volatile private var shown: List<Shown> = emptyList()
+
+    private fun signature(screenBox: Rect, f: Frame): IntArray =
+        FrameTools.regionSignature(f.bitmap, FrameTools.clampRect(toBitmap(screenBox, f), f.bitmap.width, f.bitmap.height))
+
+    private fun unchanged(s: Shown, f: Frame): Boolean {
+        val sig = s.sig ?: return true
+        return FrameTools.signatureDiff(sig, signature(s.source, f)) <= 14
     }
 
     private fun paint(r: Replacement, frame: Frame, dialogueLh: Int?): PaintedLabel {
