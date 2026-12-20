@@ -1,0 +1,58 @@
+package com.kimght.limbusscreentranslator.seamless
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LineMatcherTest {
+
+    private fun c(code: String, i: Int, text: String) =
+        ReferenceCandidate(code, i, TextNormalizer.normalize(text))
+
+    private val script = listOf(
+        c("4D201B", 0, "Flowers fell, and all things began to make busy steps."),
+        c("4D201B", 1, "More people are visiting us each day, and twice the noise fills the air."),
+        c("4D201B", 2, "This isn't supposed to be a downtown marketplace or anything. It's gotten way too noisy here."),
+        c("4D201B", 3, "...Nine was the right amount of people."),
+    )
+
+    @Test
+    fun normalizeDropsTagsPunctuationAndCase() {
+        assertEquals("its gotten way too noisy", TextNormalizer.normalize("<color=#fff>It’s</color> gotten — way too NOISY!"))
+    }
+
+    @Test
+    fun matchesNoisyOcr() {
+        val ocr = TextNormalizer.normalize("More peop1e are visiting us each day, and twice the n0ise fills the air")
+        val m = LineMatcher.best(ocr, script)!!
+        assertEquals(1, m.lineIndex)
+        assertTrue(!m.partial)
+    }
+
+    @Test
+    fun matchesTypewriterPrefix() {
+        val ocr = TextNormalizer.normalize("This isn't supposed to be a down")
+        val m = LineMatcher.best(ocr, script)!!
+        assertEquals(2, m.lineIndex)
+        assertTrue(m.partial)
+    }
+
+    @Test
+    fun rejectsUnrelatedText() {
+        assertNull(LineMatcher.best(TextNormalizer.normalize("Battle start skill power coin"), script))
+    }
+
+    @Test
+    fun prefersNextLineOfCurrentScenario() {
+        val dup = script + c("9X999A", 7, "Nine was the right amount of people.")
+        val prev = LineMatch("4D201B", 2, 1.0, false)
+        val m = LineMatcher.best(TextNormalizer.normalize("Nine was the right amount of people."), dup, prev)!!
+        assertEquals("4D201B", m.scenarioCode)
+    }
+
+    @Test
+    fun searchTermsPickLongWords() {
+        assertEquals(listOf("marketplace", "supposed", "downtown"), TextNormalizer.searchTerms("this isnt supposed to be a downtown marketplace", 3))
+    }
+}

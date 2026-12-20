@@ -16,13 +16,16 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.kimght.limbusscreentranslator"
+        applicationId = "com.kimght.limbusscreentranslator.ru"
         minSdk = 28
         targetSdk = 36
         versionCode = providers.gradleProperty("appVersionCode").getOrElse("1").toInt()
         versionName = providers.gradleProperty("appVersionName").getOrElse("1.0")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Limbus Company ships for arm64 only; no point carrying OCR libraries for other ABIs.
+        ndk { abiFilters += "arm64-v8a" }
     }
 
     val releaseKeystorePath = System.getenv("KEYSTORE_FILE")
@@ -122,6 +125,9 @@ dependencies {
     // Network
     implementation(libs.okhttp)
     debugImplementation(libs.okhttp.logging.interceptor)
+
+    // On-device OCR for the built-in translation mode (bundled Latin model, works offline)
+    implementation(libs.mlkit.text.recognition)
 
     // Image loading (optional)
     implementation(libs.coil.compose)

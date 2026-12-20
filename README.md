@@ -105,3 +105,17 @@ Tap **Open overlay**, grant notification permission when requested, and enable *
 ## License
 
 Distributed under the terms in [LICENSE](LICENSE).
+
+---
+
+## Limbus RU: built-in translation mode (fork)
+
+This fork adds **Settings → Built-in translation**: an accessibility service that recognises the
+dialogue on screen with on-device OCR (ML Kit, offline), finds the line in the English script and
+paints the active pack's translation over the game's own text box, in colours sampled from the game.
+
+- Android 14+: only the game's window is captured, so taps go straight to the game.
+- Android 11–13: tap the translation to advance (the tap is replayed to the game).
+- English reference script: `EN/StoryData` from
+  [LocalizeLimbusCompany](https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany)
+  (CC BY-NC-SA 4.0), packed by `scripts/build_en_reference.py` into `app/src/main/assets/en_story.zip`.
