@@ -19,6 +19,8 @@ data class Replacement(
     val partial: Boolean,
     /** A line of the story script (dialogue or narration), drawn as text that wraps. */
     val storyLine: Boolean = false,
+    /** Dante's Notes text: left-aligned like the notebook, never centred. */
+    val note: Boolean = false,
 )
 
 /**
@@ -128,24 +130,54 @@ class ScreenTranslator @Inject constructor(
     private var noteSeenAt = Long.MIN_VALUE / 2
 
     /**
-     * Dante's Notes (Theater): a page is recognised by any of its bullets; the page's whole
-     * translation then replaces every row of it at once (packs don't keep the English line
-     * breaks, so bullets can't be paired one by one). Topic titles are translated on the note
-     * screen, or when a whole list of them is visible.
+     * Dante's Notes (Theater). Each bullet on a page is matched on its own and replaced by its
+     * own translation, so the text keeps the game's layout and follows the scroll. Packs that
+     * changed the line breaks only have the whole page: then the page's translation replaces all
+     * of its rows at once. Topic titles are translated on the note screen, or when a whole list
+     * of them is visible.
      */
     private suspend fun notes(active: String, lines: List<OcrText>, now: Long): List<Replacement>? {
+        class Bullet(val start: OcrText, val text: String)
+        val bullets = ArrayList<Bullet>()
         val pages = LinkedHashMap<String, Pair<String, MutableList<OcrText>>>()
         for (p in Paragraphs.build(lines) + lines) {
-            if (words(p) < 4) continue
+            if (words(p) < 3) continue
+            if (bullets.any { Rect.intersects(it.start.bounds, p.bounds) }) continue
             val hit = cached(active, TextNormalizer.normalize(p.text)) ?: continue
             val m = hit.second
-            if (!StringRepository.isNote(m.path) || m.score < 0.8) continue
+            if (!StringRepository.isNotePath(m.path) || m.score < 0.8) continue
+            if ('#' in m.path) {
+                val line = strings.exactTranslation(active, m.path)
+                if (line != null) {
+                    bullets += Bullet(p, line)
+                    continue
+                }
+            }
+            if (m.partial) continue
             pages.getOrPut(m.path.substringBefore('#')) { hit.first to ArrayList() }.second += p
         }
 
-        // Grow each page over its unmatched rows (wrapped bullet tails) in the same column.
-        val pieces = ArrayList<Pair<String, MutableList<OcrText>>>()
+        val out = ArrayList<Replacement>()
+        val starts = bullets.map { it.start }
+        for (b in bullets.sortedBy { it.start.bounds.top }) {
+            // The bullet's wrapped rows below its first one, up to the next bullet.
+            val r = Rect(b.start.bounds)
+            val lh = b.start.lineHeight.coerceAtLeast(1)
+            var rows = lines.count { r.contains(it.bounds) }.coerceAtLeast(1)
+            for (l in lines.sortedBy { it.bounds.top }) {
+                if (l.bounds.top <= r.top || r.contains(l.bounds)) continue
+                if (starts.any { it !== b.start && Rect.intersects(it.bounds, l.bounds) }) break
+                if (l.bounds.top > r.bottom + lh) break
+                if (kotlin.math.abs(l.bounds.left - r.left) > lh * 3 || l.text.trimStart().startsWith("-")) continue
+                r.union(l.bounds); rows++
+            }
+            val src = OcrText(b.text, r, lh, rows)
+            out += Replacement(src, StringRepository.expandKeywords(b.text, strings.keywords(active)), false, true, note = true)
+        }
+
+        // Whole pages (pack without the English line breaks), when fully in view.
         for ((text, members) in pages.values) {
+            if (out.any { o -> members.any { Rect.intersects(it.bounds, o.source.bounds) } }) continue
             val r = Rect(members.first().bounds)
             members.forEach { r.union(it.bounds) }
             val lh = members.map { it.lineHeight }.sorted()[members.size / 2].coerceAtLeast(1)
@@ -156,28 +188,11 @@ class ScreenTranslator @Inject constructor(
                     if (r.contains(l.bounds)) continue
                     val column = kotlin.math.abs(l.bounds.left - r.left) <= lh * 3
                     val near = l.bounds.top <= r.bottom + lh * 1.6f && l.bounds.bottom >= r.top - lh * 1.6f
-                    if (column && near) { r.union(l.bounds); members += l; grew = true }
+                    if (column && near) { r.union(l.bounds); grew = true }
                 }
             }
-            val box = OcrText(text, r, lh, 0)
-            pieces += text to arrayListOf(box)
-        }
-        // Pages shown one under the other that touch: one block, texts in reading order.
-        val merged = ArrayList<OcrText>()
-        for ((text, list) in pieces.sortedBy { it.second.first().bounds.top }) {
-            val b = list.first()
-            val prev = merged.lastOrNull()
-            if (prev != null && Rect.intersects(prev.bounds, b.bounds)) {
-                merged[merged.lastIndex] = prev.copy(text = prev.text + "\n" + text, bounds = Rect(prev.bounds).apply { union(b.bounds) })
-            } else {
-                merged += b.copy(text = text)
-            }
-        }
-        val out = ArrayList<Replacement>()
-        for (b in merged) {
-            val rows = lines.count { b.bounds.contains(it.bounds) }.coerceAtLeast(1)
-            val src = b.copy(lineCount = rows)
-            out += Replacement(src, StringRepository.expandKeywords(b.text, strings.keywords(active)), false, true)
+            val rows = lines.count { r.contains(it.bounds) }.coerceAtLeast(1)
+            out += Replacement(OcrText(text, r, lh, rows), StringRepository.expandKeywords(text, strings.keywords(active)), false, true, note = true)
         }
         if (out.isNotEmpty()) noteSeenAt = now
 

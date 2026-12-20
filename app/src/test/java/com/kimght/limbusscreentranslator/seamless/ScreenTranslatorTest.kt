@@ -127,9 +127,14 @@ class ScreenTranslatorTest {
             ),
             area, now = 101_000,
         )
-        val body = page.single { it.storyLine }
-        assertTrue(body.text.startsWith("- Limbus Company: место, где я работаю."))
-        assertTrue("whole page covered: ${body.source.bounds}", body.source.bounds.top <= 100 && body.source.bounds.bottom >= 210)
+        // Line by line: each bullet gets its own translation, the wrapped tail row included.
+        val byText = page.filter { it.storyLine }.associate { it.source.bounds.top to it }
+        assertEquals("- Limbus Company: место, где я работаю.", byText[100]?.text)
+        val bullet2 = byText[130]!!
+        assertTrue(bullet2.text.startsWith("- Название, которое"))
+        assertTrue("wrapped row covered: ${bullet2.source.bounds}", bullet2.source.bounds.bottom >= 180)
+        assertTrue(byText[190]!!.text.startsWith("Потому что…"))
+        assertTrue(page.all { !it.storyLine || it.note })
         assertEquals("Limbus Company", page.first { !it.storyLine }.text)
 
         // Leaving the notes for a story scene still works.

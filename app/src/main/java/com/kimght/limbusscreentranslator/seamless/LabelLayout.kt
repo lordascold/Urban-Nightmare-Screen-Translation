@@ -61,11 +61,12 @@ object LabelLayout {
         screen: Rect,
         dialogueLineHeight: Int?,
         storyLine: Boolean = false,
+        note: Boolean = false,
     ): LabelPlan {
         val short = min(screen.width(), screen.height())
         val dialogue = storyLine || isDialogue(source)
         // Narration in the middle of the screen stays centred, like the game draws it.
-        val narration = storyLine && source.bounds.left > screen.left + screen.width() * 0.3f &&
+        val narration = storyLine && !note && source.bounds.left > screen.left + screen.width() * 0.3f &&
             abs(source.bounds.centerX() - screen.centerX()) < screen.width() * 0.08f
         val centered = if (dialogue) narration else isCentered(source)
         val baseTier = tierFor(dialogueLineHeight?.takeIf { dialogue } ?: source.lineHeight, short)
@@ -77,14 +78,14 @@ object LabelLayout {
             // Dialogue keeps the game's own size (median line height of the dialogue on screen).
             val lh = dialogueLineHeight ?: source.lineHeight
             // A whole page (Dante's Notes) keeps to its area and steps the size down instead.
-            val page = source.lineCount >= 4
-            val steps = if (page) floatArrayOf(1f, 0.92f, 0.85f, 0.78f, 0.72f, 0.66f) else floatArrayOf(1f, 0.88f)
+            val page = note || source.lineCount >= 4
+            val steps = if (page) floatArrayOf(1f, 0.92f, 0.85f, 0.78f) else floatArrayOf(1f, 0.88f)
             for (drop in steps.indices) {
                 val tier = baseTier
                 val size = lh * DIALOGUE_GLYPH * steps[drop]
                 val h = layout(text, size, box.width() - 2 * padX, true, centered).height + 2 * padY
                 // Room for three lines even when the English so far is one (typewriter).
-                val maxH = if (page) (box.height() * 1.1f).roundToInt()
+                val maxH = if (page) max((box.height() * 1.3f).roundToInt(), box.height() + lh)
                 else max((box.height() * 1.6f).roundToInt(), (lh * 3.6f).roundToInt() + 2 * padY)
                 if (h <= maxH || drop == steps.lastIndex) {
                     val b = Rect(box).apply { bottom = top + max(box.height(), min(h, maxH)) }

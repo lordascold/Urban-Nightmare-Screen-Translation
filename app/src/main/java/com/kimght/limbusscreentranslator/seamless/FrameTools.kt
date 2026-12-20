@@ -47,6 +47,23 @@ object FrameTools {
         return worst
     }
 
+    /** Share of 10x10 thumbnail cells whose mean luminance moved noticeably (scrolling, cuts). */
+    fun changedShare(a: IntArray?, b: IntArray): Float {
+        if (a == null || a.size != b.size) return 0f
+        var changed = 0
+        var total = 0
+        for (cy in 0 until THUMB_H / CELL) for (cx in 0 until THUMB_W / CELL) {
+            var d = 0
+            for (y in cy * CELL until (cy + 1) * CELL) for (x in cx * CELL until (cx + 1) * CELL) {
+                val i = y * THUMB_W + x
+                d += abs(a[i] - b[i])
+            }
+            total++
+            if (d / (CELL * CELL) > 6) changed++
+        }
+        return changed.toFloat() / max(1, total)
+    }
+
     /**
      * Background = median colour of a ring just outside [box]; text = mean of the pixels inside
      * that differ most from it. Falls back to white-on-dark when contrast is too low.
@@ -108,11 +125,20 @@ object FrameTools {
         val rx = (b.right + m - 1).coerceIn(0, bitmap.width - 1)
         val ty = (b.top - m).coerceIn(0, bitmap.height - 1)
         val by = (b.bottom + m - 1).coerceIn(0, bitmap.height - 1)
-        val left = IntArray(h) { bitmap.getPixel(lx, (b.top + it).coerceIn(0, bitmap.height - 1)) }
-        val right = IntArray(h) { bitmap.getPixel(rx, (b.top + it).coerceIn(0, bitmap.height - 1)) }
-        val top = IntArray(w) { bitmap.getPixel((b.left + it).coerceIn(0, bitmap.width - 1), ty) }
-        val bottom = IntArray(w) { bitmap.getPixel((b.left + it).coerceIn(0, bitmap.width - 1), by) }
+        // Edge samples are smoothed with a running median: a single letter of a neighbouring line
+        // on the edge would otherwise be stretched into a streak across the patch.
+        val left = smooth(IntArray(h) { bitmap.getPixel(lx, (b.top + it).coerceIn(0, bitmap.height - 1)) })
+        val right = smooth(IntArray(h) { bitmap.getPixel(rx, (b.top + it).coerceIn(0, bitmap.height - 1)) })
+        val top = smooth(IntArray(w) { bitmap.getPixel((b.left + it).coerceIn(0, bitmap.width - 1), ty) })
+        val bottom = smooth(IntArray(w) { bitmap.getPixel((b.left + it).coerceIn(0, bitmap.width - 1), by) })
         val out = IntArray(w * h)
+        // An even background (dark panels, notebook pages): one flat colour looks cleanest.
+        val ring = (left.asList() + right.asList() + top.asList() + bottom.asList())
+        val mid = ring.sortedBy { luminance(it) }[ring.size / 2]
+        if (ring.count { distance(it, mid) <= 28 } >= ring.size * 0.85) {
+            out.fill(mid)
+            return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        }
         for (y in 0 until h) {
             val fy = if (h == 1) 0.5f else y / (h - 1f)
             for (x in 0 until w) {
@@ -123,6 +149,17 @@ object FrameTools {
             }
         }
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun smooth(edge: IntArray, radius: Int = 6): IntArray {
+        if (edge.size <= 2) return edge
+        val lum = IntArray(edge.size) { luminance(edge[it]) }
+        return IntArray(edge.size) { i ->
+            val from = max(0, i - radius)
+            val to = minOf(edge.size - 1, i + radius)
+            // The pixel of median brightness in the window.
+            (from..to).sortedBy { lum[it] }[(to - from) / 2].let { edge[it] }
+        }
     }
 
     private fun lerp(a: Int, b: Int, t: Float): Int = Color.rgb(

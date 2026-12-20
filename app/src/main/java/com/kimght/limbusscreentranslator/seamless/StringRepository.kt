@@ -52,15 +52,16 @@ class StringRepository @Inject constructor(
                 }
                 val batch = ArrayList<EnStringEntity>(4096)
                 forEachJson(zip, "EN/") { file, json ->
-                    if (!isStory(file)) return@forEachJson
+                    if (!isStory(file) && !file.startsWith(UI_FILE)) return@forEachJson
                     for ((path, raw) in JsonFlattener.flatten(file, json)) {
+                        if (file.startsWith(UI_FILE) && !isNotePath(path)) continue
                         val text = expandKeywords(raw, keywords)
                         val norm = TextNormalizer.normalize(text)
                         if (norm.none { it in 'a'..'z' }) continue
                         batch += EnStringEntity(path = path, normalized = norm)
                         // Dante's Notes: each bullet is shown as its own paragraph, index them one by one
-                        // ("path#2"); the translation is always taken for the whole note.
-                        if (isNote(file) && '\n' in text) {
+                        // ("path#2"); packs that keep the same line breaks get line-by-line translations.
+                        if (isNotePath(path) && '\n' in text) {
                             text.split('\n').forEachIndexed { i, line ->
                                 val n = TextNormalizer.normalize(line)
                                 if (n.count { it == ' ' } >= 2) batch += EnStringEntity(path = "$path#$i", normalized = n)
@@ -85,10 +86,21 @@ class StringRepository @Inject constructor(
             keywordCache.remove(localizationId)
             dao.clearTr(localizationId)
             val batch = ArrayList<TrStringEntity>(4096)
+            val enLines = englishNoteLineCounts()
             forEachJson(archive, languageDirPrefix) { file, json ->
                 for ((path, text) in JsonFlattener.flatten(file, json)) {
                     if (text.none { it.isLetter() }) continue
                     batch += TrStringEntity(localizationId, path, text)
+                    // Dante's Notes line by line, when the pack kept the English line breaks.
+                    val canon = canonicalPath(path)
+                    if ('\n' in text && isNotePath(canon)) {
+                        val parts = text.split('\n')
+                        if (parts.size == enLines[canon]) {
+                            parts.forEachIndexed { i, line ->
+                                if (line.any { it.isLetter() }) batch += TrStringEntity(localizationId, "$canon#$i", line)
+                            }
+                        }
+                    }
                 }
                 if (batch.size >= 4000) {
                     dao.insertTr(batch); batch.clear()
@@ -97,6 +109,29 @@ class StringRepository @Inject constructor(
             if (batch.isNotEmpty()) dao.insertTr(batch)
         }
     }
+
+    /** Number of lines of every multi-line English note string, by path. */
+    private fun englishNoteLineCounts(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        val tmp = File(context.cacheDir, "notes_$ASSET")
+        runCatching {
+            context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            ZipFile(tmp).use { zip ->
+                forEachJson(zip, "EN/") { file, json ->
+                    if (!isNote(file) && !file.startsWith(UI_FILE)) return@forEachJson
+                    for ((path, text) in JsonFlattener.flatten(file, json)) {
+                        if ('\n' in text && isNotePath(path)) out[path] = text.split('\n').size
+                    }
+                }
+            }
+        }
+        tmp.delete()
+        return out
+    }
+
+    /** Exact translation of one path (no line-to-string fallback). */
+    suspend fun exactTranslation(localizationId: String, path: String): String? =
+        withContext(Dispatchers.IO) { dao.trFor(localizationId, listOf(path)).firstOrNull()?.text }
 
     private val keywordCache = HashMap<String, Map<String, String>>()
 
@@ -144,10 +179,10 @@ class StringRepository @Inject constructor(
             if (paths.isEmpty()) return@withContext emptyMap()
             // "path#i" is one line of a longer string: its translation is the whole string's.
             val base = paths.associateWith { it.substringBefore('#') }
-            val byBase = base.values.distinct().chunked(400).flatMap { dao.trFor(localizationId, it) }
+            val byPath = (paths + base.values).distinct().chunked(400).flatMap { dao.trFor(localizationId, it) }
                 .associate { it.path to it.text }
             val found = HashMap<String, String>()
-            for (p in paths) byBase[base.getValue(p)]?.let { found[p] = it }
+            for (p in paths) (byPath[p] ?: byPath[base.getValue(p)])?.let { found[p] = it }
             // Packs name the speaker table differently ("ScenarioModelCodes", "...-AutoCreated", "RU_..."):
             // look such strings up by their id inside any file of that kind.
             // Dante's Notes may carry a language prefix too ("RU_StoryTheaterDanteNote").
@@ -157,7 +192,7 @@ class StringRepository @Inject constructor(
                 val tail = b.substringAfter('|').replace("%", "")
                 val pattern = when {
                     b.startsWith("ScenarioModelCodes") -> "%ScenarioModelCodes%|$tail"
-                    isNote(b) -> "%" + b.substringBefore('|') + "|" + tail
+                    isNotePath(b) -> "%" + b.substringBefore('|') + "|" + tail
                     else -> continue
                 }
                 dao.trLike(localizationId, pattern).firstOrNull()?.let { found[p] = it.text }
@@ -197,6 +232,17 @@ class StringRepository @Inject constructor(
 
         /** Dante's Notes (Theater): topic titles and their pages. */
         fun isNote(file: String): Boolean = file.startsWith("StoryTheaterDanteNote")
+
+        private const val UI_FILE = "StoryTheaterUIText"
+
+        /** Note strings, including the notebook's opening page (kept in the Theater UI file). */
+        fun isNotePath(path: String): Boolean =
+            isNote(path) || (path.startsWith(UI_FILE) && "/DanteNote_Main/" in path)
+
+        private val LANG_PREFIX = Regex("^[A-Z]{2}_")
+
+        /** "RU_StoryTheaterDanteNoteDetail|..." -> "StoryTheaterDanteNoteDetail|...". */
+        fun canonicalPath(path: String): String = LANG_PREFIX.replace(path, "")
 
         fun expandKeywords(text: String, keywords: Map<String, String>): String =
             if ('[' !in text) text else TOKEN.replace(text) { m -> keywords[m.groupValues[1]]?.let { "[$it]" } ?: m.value }
