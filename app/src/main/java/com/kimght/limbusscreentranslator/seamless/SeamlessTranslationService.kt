@@ -154,7 +154,7 @@ class SeamlessTranslationService : AccessibilityService() {
         diag.frames++
         val thumb = withContext(Dispatchers.Default) { FrameTools.thumbnail(frame.bitmap) }
         val diff = FrameTools.frameDiff(lastThumb, thumb)
-        if (diff <= 3) return
+        if (diff <= 4) return
         lastThumb = thumb
 
         val text = recognize(frame.bitmap) ?: return
@@ -185,24 +185,23 @@ class SeamlessTranslationService : AccessibilityService() {
 
         val labels = withContext(Dispatchers.Default) {
             // One size for all dialogue on screen: the median of the dialogue blocks, snapped.
-            val short = minOf(frame.screen.width(), frame.screen.height())
-            val dialogueTier = replacements.filter { LabelLayout.isDialogue(it.source) }
-                .map { LabelLayout.tierFor(it.source.lineHeight, short) }
+            val dialogueLh = replacements.filter { LabelLayout.isDialogue(it.source) }
+                .map { it.source.lineHeight }
                 .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
             newPlans.clear()
-            replacements.map { r -> paint(r, frame, dialogueTier) }.also {
+            replacements.map { r -> paint(r, frame, dialogueLh) }.also {
                 lastPlans.clear(); lastPlans.putAll(newPlans)
             }
         }
         canvas?.show(labels)
     }
 
-    private fun paint(r: Replacement, frame: Frame, dialogueTier: Int?): PaintedLabel {
+    private fun paint(r: Replacement, frame: Frame, dialogueLh: Int?): PaintedLabel {
         val text = TextStyler.render(r.text)
         // Same text in (almost) the same place as last frame: keep its exact box and size,
         // so OCR jitter never makes labels twitch.
         val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
-        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, dialogueTier)
+        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, dialogueLh)
         newPlans[r.text] = r.source.bounds to plan
         val textBox = toBitmap(r.source.bounds, frame)
         val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))

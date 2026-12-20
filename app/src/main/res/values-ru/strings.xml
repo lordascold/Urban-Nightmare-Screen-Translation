@@ -118,7 +118,7 @@
     </plurals>
     <string name="seamless_section">Встроенный перевод</string>
     <string name="seamless_title">Перевод прямо в игре</string>
-    <string name="seamless_description">Распознаёт весь английский текст на экране игры (диалоги, имена, меню, кнопки, бой) и перерисовывает его на месте переводом из активного пака, в цветах игры. Сама игра не изменяется.</string>
+    <string name="seamless_description">Распознаёт сюжетный текст на экране (Канто, Интервалло, истории Личностей: реплики, имена, места) и перерисовывает его на месте переводом из активного пака, в цветах игры. Меню и бой не трогает. Сама игра не изменяется.</string>
     <string name="seamless_status_on">● Служба включена</string>
     <string name="seamless_status_off">○ Служба выключена: включите «Встроенный перевод Limbus» в Спец. возможностях</string>
     <string name="seamless_status_unsupported">Нужен Android 11 или новее</string>

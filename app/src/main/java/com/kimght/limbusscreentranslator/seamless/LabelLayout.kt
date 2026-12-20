@@ -34,7 +34,8 @@ object LabelLayout {
     private const val GLYPH_TO_LINE = 0.80f
 
     val uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-    val storyFace: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+    val storyFace: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    private const val DIALOGUE_GLYPH = 0.92f
 
     fun tierFor(lineHeight: Int, shortSide: Int): Int {
         var best = 0
@@ -54,19 +55,21 @@ object LabelLayout {
     fun isCentered(source: OcrText): Boolean =
         !isDialogue(source) && source.text.trim().split(Regex("\\s+")).size <= 3
 
-    fun plan(source: OcrText, text: CharSequence, screen: Rect, dialogueTier: Int?): LabelPlan {
+    fun plan(source: OcrText, text: CharSequence, screen: Rect, dialogueLineHeight: Int?): LabelPlan {
         val short = min(screen.width(), screen.height())
         val dialogue = isDialogue(source)
         val centered = isCentered(source)
-        val baseTier = if (dialogue && dialogueTier != null) dialogueTier else tierFor(source.lineHeight, short)
+        val baseTier = tierFor(dialogueLineHeight?.takeIf { dialogue } ?: source.lineHeight, short)
         val padX = (TIERS[baseTier] * short * 0.25f).roundToInt()
         val padY = (TIERS[baseTier] * short * 0.12f).roundToInt()
         val box = Rect(source.bounds).apply { inset(-padX, -padY) }
 
         if (dialogue) {
+            // Dialogue keeps the game's own size (median line height of the dialogue on screen).
+            val lh = dialogueLineHeight ?: source.lineHeight
             for (drop in 0..1) {
-                val tier = max(0, baseTier - drop)
-                val size = textSize(tier, short)
+                val tier = baseTier
+                val size = lh * DIALOGUE_GLYPH * (if (drop == 0) 1f else 0.88f)
                 val h = layout(text, size, box.width() - 2 * padX, true, false).height + 2 * padY
                 val maxH = (box.height() * 1.6f).roundToInt()
                 if (h <= maxH || drop == 1) {
