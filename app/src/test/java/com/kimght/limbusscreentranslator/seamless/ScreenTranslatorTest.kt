@@ -87,6 +87,20 @@ class ScreenTranslatorTest {
         assertEquals("Гогенгейм", second["Hohenhelm"])
         assertEquals("Корректировщица 8 ранга", second["Grade 8 Fixer"])
 
+        // Narration centred in the box, the next line of the scene; a short speaker name.
+        val third = translator.translate(
+            listOf(
+                at("Being a soldier is all they've ever known.", 380, 400, 620, 420),
+                at("Yuri", 70, 330, 110, 350),
+            ),
+            area, now = 4_000,
+        )
+        val narration = third.first { it.source.text.startsWith("Being") }
+        assertTrue(narration.text.startsWith("Всю свою жизнь они были военными."))
+        assertTrue(narration.storyLine && narration.partial)
+        assertTrue("typewriter area covered", narration.source.bounds.width() >= 500)
+        assertEquals("Юри", third.first { it.source.text == "Yuri" }.text)
+
         // Long after the scene: back in the menus, a name on the left edge stays English.
         val later = translator.translate(listOf(at("Hohenheim", 60, 330, 140, 350)), area, now = 60_000)
         assertTrue(later.isEmpty())

@@ -33,7 +33,7 @@ class LabelLayoutTest {
         val text = "Грегор поджигает сигарету, затягивается и медленно выдыхает дым. ".repeat(3)
         val plan = LabelLayout.plan(src, text, screen, 44)
         assertTrue(plan.dialogue)
-        assertTrue(plan.textSize in 35f..41f)
+        assertTrue(plan.textSize in 38f..45f)
         assertTrue(plan.bounds.top <= 800 && plan.bounds.bottom >= 920)
     }
 

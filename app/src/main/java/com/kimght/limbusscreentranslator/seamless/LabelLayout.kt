@@ -35,7 +35,7 @@ object LabelLayout {
 
     val uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
     val storyFace: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-    private const val DIALOGUE_GLYPH = 0.92f
+    private const val DIALOGUE_GLYPH = 1.0f
 
     fun tierFor(lineHeight: Int, shortSide: Int): Int {
         var best = 0
@@ -55,10 +55,19 @@ object LabelLayout {
     fun isCentered(source: OcrText): Boolean =
         !isDialogue(source) && source.text.trim().split(Regex("\\s+")).size <= 3
 
-    fun plan(source: OcrText, text: CharSequence, screen: Rect, dialogueLineHeight: Int?): LabelPlan {
+    fun plan(
+        source: OcrText,
+        text: CharSequence,
+        screen: Rect,
+        dialogueLineHeight: Int?,
+        storyLine: Boolean = false,
+    ): LabelPlan {
         val short = min(screen.width(), screen.height())
-        val dialogue = isDialogue(source)
-        val centered = isCentered(source)
+        val dialogue = storyLine || isDialogue(source)
+        // Narration in the middle of the screen stays centred, like the game draws it.
+        val narration = storyLine && source.bounds.left > screen.left + screen.width() * 0.3f &&
+            abs(source.bounds.centerX() - screen.centerX()) < screen.width() * 0.08f
+        val centered = if (dialogue) narration else isCentered(source)
         val baseTier = tierFor(dialogueLineHeight?.takeIf { dialogue } ?: source.lineHeight, short)
         val padX = (TIERS[baseTier] * short * 0.25f).roundToInt()
         val padY = (TIERS[baseTier] * short * 0.12f).roundToInt()
@@ -70,12 +79,13 @@ object LabelLayout {
             for (drop in 0..1) {
                 val tier = baseTier
                 val size = lh * DIALOGUE_GLYPH * (if (drop == 0) 1f else 0.88f)
-                val h = layout(text, size, box.width() - 2 * padX, true, false).height + 2 * padY
-                val maxH = (box.height() * 1.6f).roundToInt()
+                val h = layout(text, size, box.width() - 2 * padX, true, centered).height + 2 * padY
+                // Room for three lines even when the English so far is one (typewriter).
+                val maxH = max((box.height() * 1.6f).roundToInt(), (lh * 3.6f).roundToInt() + 2 * padY)
                 if (h <= maxH || drop == 1) {
                     val b = Rect(box).apply { bottom = top + max(box.height(), min(h, maxH)) }
                     b.intersect(screen)
-                    return LabelPlan(b, size, false, true, tier, padX)
+                    return LabelPlan(b, size, centered, true, tier, padX)
                 }
             }
         }

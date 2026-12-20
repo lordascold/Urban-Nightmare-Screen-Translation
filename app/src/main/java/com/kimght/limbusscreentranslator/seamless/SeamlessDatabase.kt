@@ -45,8 +45,11 @@ interface SeamlessDao {
     @Query("SELECT rowid, path, normalized FROM en_string WHERE rowid BETWEEN :from AND :to")
     suspend fun enRows(from: Int, to: Int): List<EnStringEntity>
 
-    @Query("SELECT rowid, path, normalized FROM en_string WHERE path LIKE 'ScenarioModelCodes%'")
-    suspend fun enSpeakers(): List<EnStringEntity>
+    @Query(
+        "SELECT rowid, path, normalized FROM en_string WHERE path LIKE 'ScenarioModelCodes%' " +
+            "OR path LIKE '%/teller' OR path LIKE '%/title' OR path LIKE '%/place'",
+    )
+    suspend fun enLabels(): List<EnStringEntity>
 
     @Query("SELECT * FROM tr_string WHERE localizationId = :localizationId AND path LIKE :pattern LIMIT 4")
     suspend fun trLike(localizationId: String, pattern: String): List<TrStringEntity>
