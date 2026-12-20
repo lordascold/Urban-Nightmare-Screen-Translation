@@ -85,12 +85,15 @@ object LabelLayout {
             val tier = max(0, baseTier - drop)
             val size = textSize(tier, short)
             val w = ceil(paint(size, false).measureText(text, 0, text.length)).toInt() + 2 * padX
-            val maxW = (box.width() * 1.6f).roundToInt()
+            // Speaker plates and place captions at the left edge have room to their right.
+            val leftEdge = source.bounds.left < screen.left + screen.width() * 0.2f
+            val maxW = (box.width() * if (leftEdge) 2.2f else 1.6f).roundToInt()
             if (w <= box.width() || w <= maxW || drop == 2) {
                 val b = Rect(box)
                 if (w > box.width()) {
                     val extra = min(w, maxW) - box.width()
                     if (centered) b.inset(-extra / 2, 0) else b.right += extra
+                    if (b.left < screen.left) b.offset(screen.left - b.left, 0)
                 }
                 b.intersect(screen)
                 // Never wrap a name or label: scale it to the width it has.

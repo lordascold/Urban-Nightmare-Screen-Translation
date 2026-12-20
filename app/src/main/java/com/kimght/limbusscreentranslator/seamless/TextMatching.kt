@@ -46,6 +46,8 @@ object TextNormalizer {
 data class ReferenceCandidate(
     val path: String,
     val normalized: String,
+    /** Row in the reference index; consecutive lines of a story file have consecutive rows. */
+    val rowId: Int = 0,
 )
 
 data class LineMatch(
@@ -53,9 +55,13 @@ data class LineMatch(
     val score: Double,
     /** True when the on-screen text is only the beginning of the line (typewriter effect). */
     val partial: Boolean,
+    val rowId: Int = 0,
 ) {
     /** File part of the path ("StoryData/4D201B"), used to prefer lines of the current scene. */
     val file: String get() = path.substringBefore('|')
+
+    /** Last path segment: "content", "teller", "place", "name"... */
+    val field: String get() = path.substringAfterLast('/')
 
     /** Numeric list id right after the file (story line id), or null. */
     val order: Int? get() = path.substringAfter('|').split('/').getOrNull(1)?.toIntOrNull()
@@ -96,7 +102,7 @@ object LineMatcher {
                 partial = true
             }
         }
-        val m = LineMatch(c.path, s, partial)
+        val m = LineMatch(c.path, s, partial, c.rowId)
         if (previous != null && previous.file == m.file) {
             val a = previous.order
             val b = m.order
