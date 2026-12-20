@@ -13,8 +13,9 @@ data class Palette(val background: Int, val text: Int)
 /** Pixel helpers for captured frames. */
 object FrameTools {
 
-    private const val THUMB_W = 48
-    private const val THUMB_H = 27
+    private const val THUMB_W = 160
+    private const val THUMB_H = 90
+    private const val CELL = 10
 
     /** Coarse luminance thumbnail used to skip OCR when nothing on screen changed. */
     fun thumbnail(bitmap: Bitmap): IntArray {
@@ -27,12 +28,23 @@ object FrameTools {
 
     fun sameFrame(a: IntArray?, b: IntArray, tolerance: Int = 3): Boolean = frameDiff(a, b) <= tolerance
 
-    /** Mean per-pixel luminance difference of two thumbnails (255 when there is no previous one). */
+    /**
+     * Largest mean luminance difference over 10x10 cells of the thumbnail (255 when there is no
+     * previous one). A new dialogue line changes only a strip of the screen, which a whole-frame
+     * mean would miss.
+     */
     fun frameDiff(a: IntArray?, b: IntArray): Int {
         if (a == null || a.size != b.size) return 255
-        var diff = 0L
-        for (i in a.indices) diff += abs(a[i] - b[i])
-        return (diff / a.size).toInt()
+        var worst = 0
+        for (cy in 0 until THUMB_H / CELL) for (cx in 0 until THUMB_W / CELL) {
+            var d = 0
+            for (y in cy * CELL until (cy + 1) * CELL) for (x in cx * CELL until (cx + 1) * CELL) {
+                val i = y * THUMB_W + x
+                d += abs(a[i] - b[i])
+            }
+            worst = max(worst, d / (CELL * CELL))
+        }
+        return worst
     }
 
     /**

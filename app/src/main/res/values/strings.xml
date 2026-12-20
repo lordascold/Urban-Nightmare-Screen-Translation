@@ -118,7 +118,7 @@
     </plurals>
     <string name="seamless_section">Built-in translation</string>
     <string name="seamless_title">Translate inside the game</string>
-    <string name="seamless_description">Recognises all English text on the game screen (dialogue, names, menus, buttons, battle) and repaints it in place with the active pack\'s translation, in the game\'s colours. The game itself is not modified.</string>
+    <string name="seamless_description">Recognises story text on the game screen (Cantos, Intervallos, Identity stories: dialogue, speaker names, places) and repaints it in place with the active pack\'s translation, in the game\'s colours. Menus and battle stay as they are. The game itself is not modified.</string>
     <string name="seamless_status_on">● Service is on</string>
     <string name="seamless_status_off">○ Service is off: enable \"Limbus built-in translation\" in Accessibility</string>
     <string name="seamless_status_unsupported">Requires Android 11 or newer</string>

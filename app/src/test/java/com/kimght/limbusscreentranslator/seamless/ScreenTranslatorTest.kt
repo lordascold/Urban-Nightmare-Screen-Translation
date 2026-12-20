@@ -31,7 +31,7 @@ class ScreenTranslatorTest {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val strings = StringRepository(context)
         val count = strings.ensureEnglish()
-        assertTrue("indexed $count strings", count > 100_000)
+        assertTrue("indexed $count strings", count > 50_000)
 
         val key = PackKey.of("test", "ru")
         val sample = File(javaClass.classLoader!!.getResource("seamless/ru_sample.zip").toURI())
@@ -53,13 +53,14 @@ class ScreenTranslatorTest {
             ),
         ).associate { it.source.text to it.text }
 
-        assertEquals("Блок", out["Guard"])
+        // Story only: menus and battle text stay as the game shows them.
+        assertEquals(null, out["Guard"])
+        assertEquals(null, out["Every skill consists of at least 1 Coin."])
         assertEquals("Внутри филиала «Лоботомии» 4-го Района", out["District 4 - LC Branch Entryway"])
         assertEquals(
             "Грегор поджигает сигарету, затягивается и медленно выдыхает дым.",
             out["Gregor lights his cigarette and takes a drag bef"],
         )
-        assertTrue(out["Every skill consists of at least 1 Coin."]!!.startsWith("Все навыки"))
         assertEquals(null, out["12,450"])
 
         assertEquals("[Удар] Ок", StringRepository.expandKeywords("[OnSucceedAttack] Ок", mapOf("OnSucceedAttack" to "Удар")))

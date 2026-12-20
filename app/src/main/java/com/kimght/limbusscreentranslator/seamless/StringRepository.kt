@@ -51,6 +51,7 @@ class StringRepository @Inject constructor(
                 }
                 val batch = ArrayList<EnStringEntity>(4096)
                 forEachJson(zip, "EN/") { file, json ->
+                    if (!isStory(file)) return@forEachJson
                     for ((path, raw) in JsonFlattener.flatten(file, json)) {
                         val text = expandKeywords(raw, keywords)
                         val norm = TextNormalizer.normalize(text)
@@ -135,6 +136,13 @@ class StringRepository @Inject constructor(
             val parts = path.substringAfter('|').split('/')
             return parts.getOrNull(1)?.takeIf { parts.size == 3 }
         }
+
+        /**
+         * Story only: Cantos, Intervallos and Identity stories (StoryData) plus the speaker-name
+         * table. Menus, battle and other UI stay as the game shows them.
+         */
+        fun isStory(file: String): Boolean =
+            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes")
 
         fun expandKeywords(text: String, keywords: Map<String, String>): String =
             if ('[' !in text) text else TOKEN.replace(text) { m -> keywords[m.groupValues[1]]?.let { "[$it]" } ?: m.value }
