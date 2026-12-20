@@ -173,9 +173,12 @@ class ScreenTranslator @Inject constructor(
                 if (starts.any { it !== b.start && Rect.intersects(it.bounds, l.bounds) }) break
                 if (l.bounds.top > r.bottom + lh) break
                 if (kotlin.math.abs(l.bounds.left - r.left) > lh * 3 || startsBullet(l.text) || l in titleRows) continue
-                if (l.bounds.width() < b.start.bounds.width() / 4) continue
                 r.union(l.bounds); rows++
             }
+            // Russian runs longer: give the bullet the empty space down to the next one.
+            val next = starts.filter { it !== b.start && it.bounds.top > r.bottom && kotlin.math.abs(it.bounds.left - r.left) <= lh * 3 }
+                .minOfOrNull { it.bounds.top }
+            r.bottom = maxOf(r.bottom, if (next != null) next - lh / 3 else r.bottom + lh * 3 / 2)
             val src = OcrText(b.text, r, lh, rows)
             out += Replacement(src, StringRepository.expandKeywords(b.text, strings.keywords(active)), false, true, note = true)
         }
@@ -210,7 +213,7 @@ class ScreenTranslator @Inject constructor(
             val hit = translateLabel(active, own, 1.0)
                 ?: label(active, norm)?.takeIf { isNoteTitle(it.second.path) }
                 ?: continue
-            titles += Replacement(l, hit.first, false) to hit.second.score
+            titles += Replacement(l, hit.first, false, note = true) to hit.second.score
         }
         val exact = titles.filter { it.second >= 1.0 }.map { it.first }
         return when {

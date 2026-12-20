@@ -33,7 +33,8 @@ object LabelLayout {
     private val TIERS = floatArrayOf(0.024f, 0.029f, 0.035f, 0.042f, 0.050f, 0.060f, 0.072f, 0.088f)
     private const val GLYPH_TO_LINE = 0.80f
 
-    val uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+    /** Names, titles and list entries: the game draws them bold. */
+    val uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
     val storyFace: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     private const val DIALOGUE_GLYPH = 1.0f
 
@@ -68,7 +69,9 @@ object LabelLayout {
         // Narration in the middle of the screen stays centred, like the game draws it.
         val narration = storyLine && !note && source.bounds.left > screen.left + screen.width() * 0.3f &&
             abs(source.bounds.centerX() - screen.centerX()) < screen.width() * 0.08f
-        val centered = if (dialogue) narration else isCentered(source)
+        // Note-topic titles in the left list are left-aligned and keep the game's size.
+        val noteTitle = note && !dialogue
+        val centered = if (dialogue) narration else if (noteTitle) false else isCentered(source)
         val baseTier = tierFor(dialogueLineHeight?.takeIf { dialogue } ?: source.lineHeight, short)
         val padX = (TIERS[baseTier] * short * 0.25f).roundToInt()
         val padY = (TIERS[baseTier] * short * 0.12f).roundToInt()
@@ -85,7 +88,7 @@ object LabelLayout {
                 val size = lh * DIALOGUE_GLYPH * steps[drop]
                 val h = layout(text, size, box.width() - 2 * padX, true, centered).height + 2 * padY
                 // Room for three lines even when the English so far is one (typewriter).
-                val maxH = if (page) max((box.height() * 1.3f).roundToInt(), box.height() + lh)
+                val maxH = if (note) box.height() else if (page) max((box.height() * 1.3f).roundToInt(), box.height() + lh)
                 else max((box.height() * 1.6f).roundToInt(), (lh * 3.6f).roundToInt() + 2 * padY)
                 if (h <= maxH || drop == steps.lastIndex) {
                     val b = Rect(box).apply { bottom = top + max(box.height(), min(h, maxH)) }
@@ -96,6 +99,19 @@ object LabelLayout {
         }
 
         // Labels: keep one line; first widen the box (up to 1.6x), then step the size down.
+        if (noteTitle) {
+            val size = textSize(baseTier, short)
+            val w = ceil(paint(size, false).measureText(text, 0, text.length)).toInt() + 2 * padX
+            val b = Rect(box)
+            val maxW = (box.width() * 2.2f).roundToInt()
+            if (w > b.width()) b.right = b.left + max(min(w, maxW), (w * 0.85f).roundToInt().coerceAtMost(w))
+            b.intersect(screen)
+            val avail = b.width() - 2 * padX
+            val need = w - 2 * padX
+            val fitted = if (need > avail && need > 0) max(size * 0.85f, size * avail / need * 0.98f) else size
+            return LabelPlan(b, fitted, false, false, baseTier, padX)
+        }
+
         for (drop in 0..2) {
             val tier = max(0, baseTier - drop)
             val size = textSize(tier, short)
