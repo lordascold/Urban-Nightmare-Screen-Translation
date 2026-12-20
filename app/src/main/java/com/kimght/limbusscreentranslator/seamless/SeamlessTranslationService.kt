@@ -80,6 +80,7 @@ class SeamlessTranslationService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg.startsWith("com.android.systemui")) return
         foregroundPackage = pkg
+        diag.foreground = pkg.substringAfterLast('.')
         if (pkg != GAME_PACKAGE) {
             canvas?.clear()
             lastThumb = null
@@ -127,8 +128,9 @@ class SeamlessTranslationService : AccessibilityService() {
                 delay(1000)
                 continue
             }
-            val frame = runCatching { capture() }.getOrNull()
+            val frame = runCatching { capture() }.onFailure { diag.error = it.toString() }.getOrNull()
             if (frame == null) {
+                if (foregroundPackage == GAME_PACKAGE) diag.captureFailures++
                 canvas?.clear()
                 lastThumb = null
                 delay(800)
@@ -144,6 +146,7 @@ class SeamlessTranslationService : AccessibilityService() {
     private class Frame(val bitmap: Bitmap, val scale: Float, val offsetX: Int, val offsetY: Int, val screen: Rect)
 
     private suspend fun process(frame: Frame) {
+        diag.frames++
         val thumb = withContext(Dispatchers.Default) { FrameTools.thumbnail(frame.bitmap) }
         val diff = FrameTools.frameDiff(lastThumb, thumb)
         if (diff <= 3) return
@@ -163,6 +166,10 @@ class SeamlessTranslationService : AccessibilityService() {
             OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, lines.size.coerceAtLeast(1)), lines)
         }
         val replacements = withContext(Dispatchers.Default) { translator.translate(blocks) }
+        diag.blocks = blocks.size
+        diag.translated = replacements.size
+        diag.sample = blocks.maxByOrNull { it.whole.text.length }?.whole?.text?.take(60) ?: ""
+        diag.packReady = translator.activePackReady()
 
         // Full-screen capture: wait for the typewriter reveal to settle before painting.
         val norm = replacements.joinToString("|") { it.source.text }
@@ -231,6 +238,7 @@ class SeamlessTranslationService : AccessibilityService() {
         if (passive) {
             val window = gameWindow() ?: return null
             val bounds = Rect().also { window.getBoundsInScreen(it) }
+            diag.window = "${bounds.width()}x${bounds.height()}"
             val id = window.id
             val bmp = suspendCancellableCoroutine<Bitmap?> { cont ->
                 takeScreenshotOfWindow(id, mainExecutor, screenshotCallback { cont.resume(it) })
@@ -268,7 +276,10 @@ class SeamlessTranslationService : AccessibilityService() {
             done(bmp)
         }
 
-        override fun onFailure(errorCode: Int) = done(null)
+        override fun onFailure(errorCode: Int) {
+            diag.error = "screenshot error $errorCode"
+            done(null)
+        }
     }
 
     private fun gameWindow(): AccessibilityWindowInfo? {
@@ -284,6 +295,28 @@ class SeamlessTranslationService : AccessibilityService() {
     }
 
     enum class Status { OFF, PREPARING, READY }
+
+    /** Live counters shown in Settings so a player can tell what the service sees. */
+    class Diagnostics {
+        @Volatile var frames = 0
+        @Volatile var captureFailures = 0
+        @Volatile var blocks = 0
+        @Volatile var translated = 0
+        @Volatile var sample = ""
+        @Volatile var window = "-"
+        @Volatile var error = ""
+        @Volatile var packReady = true
+        @Volatile var foreground = ""
+
+        fun summary(): String = buildString {
+            append("frames=").append(frames).append(" fail=").append(captureFailures)
+            append(" window=").append(window).append(" fg=").append(foreground)
+            append("\nblocks=").append(blocks).append(" translated=").append(translated)
+            if (!packReady) append(" PACK-NOT-IMPORTED")
+            if (sample.isNotEmpty()) append("\nocr: \"").append(sample).append('"')
+            if (error.isNotEmpty()) append("\nerr: ").append(error)
+        }
+    }
 
     companion object {
         const val GAME_PACKAGE = "com.ProjectMoon.LimbusCompany"
@@ -301,6 +334,8 @@ class SeamlessTranslationService : AccessibilityService() {
         @Volatile
         var status: Status = Status.OFF
             private set
+
+        val diag = Diagnostics()
 
         fun isEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)

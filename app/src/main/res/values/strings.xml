@@ -132,4 +132,5 @@
     <string name="seamless_pack_reinstall">Reinstall the active pack once: this version also imports its menu and battle text.</string>
     <string name="seamless_game_missing">Limbus Company is not installed</string>
     <string name="seamless_status_preparing">● Preparing English text (first run, under a minute)…</string>
+    <string name="seamless_diagnostics">Diagnostics (after a minute in the game, send a screenshot of this block if nothing is translated):</string>
 </resources>
