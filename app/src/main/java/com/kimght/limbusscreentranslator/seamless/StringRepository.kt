@@ -40,9 +40,19 @@ class StringRepository @Inject constructor(
             val tmp = File(context.cacheDir, ASSET)
             context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
             ZipFile(tmp).use { zip ->
+                // [Keyword] tokens are shown by the game as their names ("[OnSucceedAttack]" -> "[On Hit]").
+                val keywords = HashMap<String, String>()
+                forEachJson(zip, "EN/") { file, json ->
+                    if (file.startsWith("BattleKeywords")) {
+                        for ((path, text) in JsonFlattener.flatten(file, json)) {
+                            keywordId(path)?.let { keywords.putIfAbsent(it, text) }
+                        }
+                    }
+                }
                 val batch = ArrayList<EnStringEntity>(4096)
                 forEachJson(zip, "EN/") { file, json ->
-                    for ((path, text) in JsonFlattener.flatten(file, json)) {
+                    for ((path, raw) in JsonFlattener.flatten(file, json)) {
+                        val text = expandKeywords(raw, keywords)
                         val norm = TextNormalizer.normalize(text)
                         if (norm.none { it in 'a'..'z' }) continue
                         batch += EnStringEntity(path = path, normalized = norm)
@@ -62,6 +72,7 @@ class StringRepository @Inject constructor(
     /** Called by the pack installer while the downloaded archive is open. */
     override suspend fun storePack(localizationId: String, archive: ZipFile, languageDirPrefix: String) {
         withContext(Dispatchers.IO) {
+            keywordCache.remove(localizationId)
             dao.clearTr(localizationId)
             val batch = ArrayList<TrStringEntity>(4096)
             forEachJson(archive, languageDirPrefix) { file, json ->
@@ -76,6 +87,16 @@ class StringRepository @Inject constructor(
             if (batch.isNotEmpty()) dao.insertTr(batch)
         }
     }
+
+    private val keywordCache = HashMap<String, Map<String, String>>()
+
+    /** Translated keyword names of a pack, by token id. */
+    suspend fun keywords(localizationId: String): Map<String, String> = keywordCache[localizationId]
+        ?: withContext(Dispatchers.IO) {
+            val map = HashMap<String, String>()
+            for (row in dao.trKeywords(localizationId)) keywordId(row.path)?.let { map.putIfAbsent(it, row.text) }
+            map
+        }.also { keywordCache[localizationId] = it }
 
     suspend fun hasPack(localizationId: String): Boolean =
         withContext(Dispatchers.IO) { dao.trCount(localizationId) > 0 }
@@ -106,6 +127,18 @@ class StringRepository @Inject constructor(
     }
 
     companion object {
+        private val TOKEN = Regex("\\[([A-Za-z0-9_]+)\\]")
+
+        /** "BattleKeywords|dataList/Burst/name" -> "Burst". */
+        fun keywordId(path: String): String? {
+            if (!path.startsWith("BattleKeywords") || !path.endsWith("/name")) return null
+            val parts = path.substringAfter('|').split('/')
+            return parts.getOrNull(1)?.takeIf { parts.size == 3 }
+        }
+
+        fun expandKeywords(text: String, keywords: Map<String, String>): String =
+            if ('[' !in text) text else TOKEN.replace(text) { m -> keywords[m.groupValues[1]]?.let { "[$it]" } ?: m.value }
+
         const val ASSET = "en_all.zip"
         private const val KEY_EN_VERSION = "en_version"
     }

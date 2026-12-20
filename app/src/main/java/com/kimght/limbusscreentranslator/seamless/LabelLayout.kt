@@ -46,7 +46,9 @@ object LabelLayout {
 
     fun textSize(tier: Int, shortSide: Int): Float = TIERS[tier.coerceIn(0, TIERS.lastIndex)] * shortSide * GLYPH_TO_LINE
 
-    fun isDialogue(source: OcrText): Boolean = source.lineCount >= 2 || source.text.length > 60
+    /** Paragraphs wrap; a narrow multi-line block (a column of short labels) never does. */
+    fun isDialogue(source: OcrText): Boolean =
+        source.bounds.width() >= source.lineHeight * 8 && (source.lineCount >= 2 || source.text.length > 60)
 
     /** Short single-line labels (buttons, tabs, titles) are centred; everything else is left-aligned. */
     fun isCentered(source: OcrText): Boolean =

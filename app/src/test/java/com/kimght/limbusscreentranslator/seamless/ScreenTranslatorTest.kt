@@ -61,5 +61,8 @@ class ScreenTranslatorTest {
         )
         assertTrue(out["Every skill consists of at least 1 Coin."]!!.startsWith("Все навыки"))
         assertEquals(null, out["12,450"])
+
+        assertEquals("[Удар] Ок", StringRepository.expandKeywords("[OnSucceedAttack] Ок", mapOf("OnSucceedAttack" to "Удар")))
+        assertEquals("Урон x", TextStyler.clean("Урон <sprite name=\"Charge\"> x"))
     }
 }
