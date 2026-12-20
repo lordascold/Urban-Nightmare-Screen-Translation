@@ -51,6 +51,9 @@ interface SeamlessDao {
     @Query("SELECT COUNT(*) FROM tr_string WHERE localizationId = :localizationId")
     suspend fun trCount(localizationId: String): Int
 
+    @Query("SELECT * FROM tr_string WHERE localizationId = :localizationId AND path LIKE 'BattleKeywords%' AND path LIKE '%/name'")
+    suspend fun trKeywords(localizationId: String): List<TrStringEntity>
+
     @Query("SELECT * FROM tr_string WHERE localizationId = :localizationId AND path IN (:paths)")
     suspend fun trFor(localizationId: String, paths: List<String>): List<TrStringEntity>
 }

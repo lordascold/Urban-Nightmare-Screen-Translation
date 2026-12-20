@@ -143,7 +143,12 @@ class SeamlessTranslationService : AccessibilityService() {
         }
     }
 
-    private class Frame(val bitmap: Bitmap, val scale: Float, val offsetX: Int, val offsetY: Int, val screen: Rect)
+    /**
+     * A captured frame. [sx]/[sy] convert screen pixels to bitmap pixels: the game's surface is
+     * often rendered below screen resolution (e.g. Samsung Game Booster), so they are measured
+     * from the window bounds, never assumed to be 1.
+     */
+    private class Frame(val bitmap: Bitmap, val sx: Float, val sy: Float, val offsetX: Int, val offsetY: Int, val screen: Rect)
 
     private suspend fun process(frame: Frame) {
         diag.frames++
@@ -151,18 +156,16 @@ class SeamlessTranslationService : AccessibilityService() {
         val diff = FrameTools.frameDiff(lastThumb, thumb)
         if (diff <= 3) return
         lastThumb = thumb
-        // A different screen: drop stale labels at once rather than after recognition.
-        if (passive && diff >= SCENE_CHANGE_DIFF) canvas?.clear()
 
         val text = recognize(frame.bitmap) ?: return
         val blocks = text.textBlocks.mapNotNull { b ->
             val box = b.boundingBox ?: return@mapNotNull null
             val lines = b.lines.mapNotNull { l ->
                 val lb = l.boundingBox ?: return@mapNotNull null
-                OcrText(l.text, toScreen(lb, frame), (lb.height() / frame.scale).roundToInt(), 1)
+                OcrText(l.text, toScreen(lb, frame), (lb.height() / frame.sy).roundToInt(), 1)
             }
             val heights = lines.map { it.lineHeight }.sorted()
-            val lh = if (heights.isEmpty()) (box.height() / frame.scale).roundToInt() else heights[heights.size / 2]
+            val lh = if (heights.isEmpty()) (box.height() / frame.sy).roundToInt() else heights[heights.size / 2]
             OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, lines.size.coerceAtLeast(1)), lines)
         }
         val replacements = withContext(Dispatchers.Default) { translator.translate(blocks) }
@@ -221,17 +224,17 @@ class SeamlessTranslationService : AccessibilityService() {
     }
 
     private fun toBitmap(r: Rect, f: Frame) = Rect(
-        ((r.left - f.offsetX) * f.scale).roundToInt(),
-        ((r.top - f.offsetY) * f.scale).roundToInt(),
-        ((r.right - f.offsetX) * f.scale).roundToInt(),
-        ((r.bottom - f.offsetY) * f.scale).roundToInt(),
+        ((r.left - f.offsetX) * f.sx).roundToInt(),
+        ((r.top - f.offsetY) * f.sy).roundToInt(),
+        ((r.right - f.offsetX) * f.sx).roundToInt(),
+        ((r.bottom - f.offsetY) * f.sy).roundToInt(),
     )
 
     private fun toScreen(r: Rect, f: Frame) = Rect(
-        (r.left / f.scale).roundToInt() + f.offsetX,
-        (r.top / f.scale).roundToInt() + f.offsetY,
-        (r.right / f.scale).roundToInt() + f.offsetX,
-        (r.bottom / f.scale).roundToInt() + f.offsetY,
+        (r.left / f.sx).roundToInt() + f.offsetX,
+        (r.top / f.sy).roundToInt() + f.offsetY,
+        (r.right / f.sx).roundToInt() + f.offsetX,
+        (r.bottom / f.sy).roundToInt() + f.offsetY,
     )
 
     private suspend fun recognize(bitmap: Bitmap): Text? = suspendCancellableCoroutine { cont ->
@@ -246,12 +249,11 @@ class SeamlessTranslationService : AccessibilityService() {
         if (passive) {
             val window = gameWindow() ?: return null
             val bounds = Rect().also { window.getBoundsInScreen(it) }
-            diag.window = "${bounds.width()}x${bounds.height()}"
             val id = window.id
             val bmp = suspendCancellableCoroutine<Bitmap?> { cont ->
                 takeScreenshotOfWindow(id, mainExecutor, screenshotCallback { cont.resume(it) })
             } ?: return null
-            return frameOf(bmp, bounds.left, bounds.top, screen)
+            return frameOf(bmp, bounds, screen)
         }
         if (foregroundPackage != GAME_PACKAGE) return null
         val c = canvas
@@ -265,14 +267,17 @@ class SeamlessTranslationService : AccessibilityService() {
         }
         if (hide) c!!.visibility = View.VISIBLE
         bmp ?: return null
-        return frameOf(bmp, 0, 0, screen)
+        return frameOf(bmp, screen, screen)
     }
 
-    private suspend fun frameOf(full: Bitmap, ox: Int, oy: Int, screen: Rect): Frame =
+    private suspend fun frameOf(full: Bitmap, bounds: Rect, screen: Rect): Frame =
         withContext(Dispatchers.Default) {
-            val (small, scale) = FrameTools.downscale(full)
+            val (small, _) = FrameTools.downscale(full)
             if (small !== full) full.recycle()
-            Frame(small, scale, ox, oy, screen)
+            val w = if (bounds.width() > 0) bounds.width() else screen.width()
+            val h = if (bounds.height() > 0) bounds.height() else screen.height()
+            diag.window = "${w}x$h@${small.width}x${small.height}"
+            Frame(small, small.width / w.toFloat(), small.height / h.toFloat(), bounds.left, bounds.top, screen)
         }
 
     @RequiresApi(Build.VERSION_CODES.R)

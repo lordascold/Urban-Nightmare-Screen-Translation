@@ -9,9 +9,14 @@ import com.kimght.limbusscreentranslator.domain.markup.DialogueMarkup
 
 /** Game rich text (<color>, <b>, <i>, ...) rendered as Android spans. */
 object TextStyler {
+    /** Any tag except bold/italic/colour (sprites, links, sizes...) is dropped; the game draws icons there. */
+    private val FOREIGN_TAG = Regex("<(?!/?(?:b|i|color)\\b)[^>]*>", RegexOption.IGNORE_CASE)
+
+    fun clean(raw: String): String = FOREIGN_TAG.replace(raw, "").replace(Regex("[ \\t]{2,}"), " ").trim()
+
     fun render(raw: String): CharSequence {
         val out = SpannableStringBuilder()
-        for (seg in DialogueMarkup.parse(raw)) {
+        for (seg in DialogueMarkup.parse(clean(raw))) {
             val start = out.length
             out.append(seg.text)
             val end = out.length

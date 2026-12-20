@@ -60,7 +60,8 @@ class ScreenTranslator @Inject constructor(
         val hit = if (cache.containsKey(norm)) cache[norm] else find(active, norm).also { cache[norm] = it }
         hit ?: return null
         if (hit.second.path.startsWith("StoryData/")) lastStory = hit.second
-        return Replacement(piece, hit.first, hit.second.partial)
+        val text = StringRepository.expandKeywords(hit.first, strings.keywords(active))
+        return Replacement(piece, text, hit.second.partial)
     }
 
     private suspend fun find(active: String, norm: String): Pair<String, LineMatch>? {
