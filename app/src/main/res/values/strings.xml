@@ -81,6 +81,9 @@
     <string name="settings_preview">PREVIEW</string>
     <string name="settings_preview_speaker">DANTE</string>
     <string name="settings_preview_line">Lorem ipsum dolor sit amet consectetur adipiscing elit.</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_light">Light</string>
     <string name="settings_interface_language">Interface language</string>
     <string name="settings_sources">Localization sources</string>
     <string name="settings_source_name_placeholder">Source name</string>

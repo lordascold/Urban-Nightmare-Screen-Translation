@@ -116,6 +116,11 @@ private fun SettingsContent(
         OpacityCard(percent = state.opacityPercent, opacity = state.opacity, onOpacity = onOpacity)
 
         Spacer(Modifier.size(20.dp))
+        SectionLabel(stringResource(R.string.settings_theme))
+        Spacer(Modifier.size(10.dp))
+        ThemeChoice()
+
+        Spacer(Modifier.size(20.dp))
         SectionLabel(stringResource(R.string.settings_interface_language))
         Spacer(Modifier.size(10.dp))
         LanguageGrid(selected = state.uiLanguage, onSelect = onUiLanguage)
@@ -251,6 +256,35 @@ private fun OpacityCard(percent: Int, opacity: Float, onOpacity: (Int) -> Unit) 
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ThemeChoice() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        listOf(false to R.string.settings_theme_dark, true to R.string.settings_theme_light).forEach { (light, label) ->
+            val isSelected = com.kimght.limbusscreentranslator.ui.theme.AppTheme.light == light
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (isSelected) Limbus300.copy(alpha = 0.12f) else Limbus50.copy(alpha = 0.02f))
+                    .border(
+                        1.dp,
+                        if (isSelected) Limbus300.copy(alpha = 0.55f) else Limbus600.copy(alpha = 0.30f),
+                        RoundedCornerShape(3.dp),
+                    )
+                    .clickableEnabled(true) { com.kimght.limbusscreentranslator.ui.theme.AppTheme.set(context, light) }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = stringResource(label),
+                    color = if (isSelected) Limbus300 else Limbus500,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun LanguageGrid(selected: String, onSelect: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(

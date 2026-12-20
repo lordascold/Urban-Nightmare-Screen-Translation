@@ -20,6 +20,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.kimght.limbusscreentranslator.ui.theme.AppTheme.load(this)
         applicationScope.launch { sourceRepository.seedDefaultsIfEmpty() }
     }
 }
