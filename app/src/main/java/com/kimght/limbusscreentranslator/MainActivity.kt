@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.graphics.toArgb
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -70,6 +71,18 @@ class MainActivity : ComponentActivity() {
             settings.settings.collect { currentLanguage = it.uiLanguage }
         }
         setContent {
+            val light = com.kimght.limbusscreentranslator.ui.theme.AppTheme.light
+            androidx.compose.runtime.LaunchedEffect(light) {
+                val bars = if (light) {
+                    androidx.activity.SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                } else {
+                    androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                window.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(com.kimght.limbusscreentranslator.ui.theme.BgBackground.toArgb()),
+                )
+            }
             val languageFlow = remember {
                 settings.settings.map { it.uiLanguage }.distinctUntilChanged()
             }

@@ -8,7 +8,7 @@ fun LimbusScreenTranslatorTheme(
     content: @Composable () -> Unit,
 ) {
     MaterialTheme(
-        colorScheme = LimbusDarkColorScheme,
+        colorScheme = limbusColorScheme(),
         typography = LimbusTypography,
         content = content,
     )
