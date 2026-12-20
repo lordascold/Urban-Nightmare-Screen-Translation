@@ -1,0 +1,108 @@
+package com.kimght.limbusscreentranslator.seamless
+
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** Where and how big one translation is drawn. */
+data class LabelPlan(
+    val bounds: Rect,
+    val textSize: Float,
+    val centered: Boolean,
+    val dialogue: Boolean,
+    val tier: Int,
+    val padX: Int,
+)
+
+/**
+ * Lays translations out on a fixed type scale so the screen stays orderly: every label snaps to
+ * one of a few sizes (relative to the screen), equal-sized English text gets equal-sized Russian
+ * text, and a label shrinks by at most a step or two. When Russian is longer, the box grows
+ * (dialogue downward, labels sideways) before the text gets smaller.
+ */
+object LabelLayout {
+    /** Text heights as a fraction of the screen's short side. */
+    private val TIERS = floatArrayOf(0.024f, 0.029f, 0.035f, 0.042f, 0.050f, 0.060f, 0.072f, 0.088f)
+    private const val GLYPH_TO_LINE = 0.80f
+
+    val uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+    val storyFace: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+
+    fun tierFor(lineHeight: Int, shortSide: Int): Int {
+        var best = 0
+        for (i in TIERS.indices) {
+            if (abs(TIERS[i] * shortSide - lineHeight) < abs(TIERS[best] * shortSide - lineHeight)) best = i
+        }
+        return best
+    }
+
+    fun textSize(tier: Int, shortSide: Int): Float = TIERS[tier.coerceIn(0, TIERS.lastIndex)] * shortSide * GLYPH_TO_LINE
+
+    fun isDialogue(source: OcrText): Boolean = source.lineCount >= 2 || source.text.length > 60
+
+    /** Short single-line labels (buttons, tabs, titles) are centred; everything else is left-aligned. */
+    fun isCentered(source: OcrText): Boolean =
+        !isDialogue(source) && source.text.trim().split(Regex("\\s+")).size <= 3
+
+    fun plan(source: OcrText, text: CharSequence, screen: Rect, dialogueTier: Int?): LabelPlan {
+        val short = min(screen.width(), screen.height())
+        val dialogue = isDialogue(source)
+        val centered = isCentered(source)
+        val baseTier = if (dialogue && dialogueTier != null) dialogueTier else tierFor(source.lineHeight, short)
+        val padX = (TIERS[baseTier] * short * 0.25f).roundToInt()
+        val padY = (TIERS[baseTier] * short * 0.12f).roundToInt()
+        val box = Rect(source.bounds).apply { inset(-padX, -padY) }
+
+        if (dialogue) {
+            for (drop in 0..1) {
+                val tier = max(0, baseTier - drop)
+                val size = textSize(tier, short)
+                val h = layout(text, size, box.width() - 2 * padX, true, false).height + 2 * padY
+                val maxH = (box.height() * 1.6f).roundToInt()
+                if (h <= maxH || drop == 1) {
+                    val b = Rect(box).apply { bottom = top + max(box.height(), min(h, maxH)) }
+                    b.intersect(screen)
+                    return LabelPlan(b, size, false, true, tier, padX)
+                }
+            }
+        }
+
+        // Labels: keep one line; first widen the box (up to 1.6x), then step the size down.
+        for (drop in 0..2) {
+            val tier = max(0, baseTier - drop)
+            val size = textSize(tier, short)
+            val w = ceil(paint(size, false).measureText(text, 0, text.length)).toInt() + 2 * padX
+            val maxW = (box.width() * 1.6f).roundToInt()
+            if (w <= box.width() || w <= maxW || drop == 2) {
+                val b = Rect(box)
+                if (w > box.width()) {
+                    val extra = min(w, maxW) - box.width()
+                    if (centered) b.inset(-extra / 2, 0) else b.right += extra
+                }
+                b.intersect(screen)
+                return LabelPlan(b, size, centered, false, tier, padX)
+            }
+        }
+        return LabelPlan(box, textSize(baseTier, short), centered, false, baseTier, padX)
+    }
+
+    fun paint(size: Float, dialogue: Boolean) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        textSize = size
+        typeface = if (dialogue) storyFace else uiFace
+    }
+
+    fun layout(text: CharSequence, size: Float, width: Int, dialogue: Boolean, centered: Boolean): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, paint(size, dialogue), max(1, width))
+            .setAlignment(if (centered) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL)
+            .setIncludePad(false)
+            .setLineSpacing(0f, 1.08f)
+            .build()
+}
