@@ -105,6 +105,40 @@ class ScreenTranslatorTest {
         val later = translator.translate(listOf(at("Hohenheim", 60, 330, 140, 350)), area, now = 60_000)
         assertTrue(later.isEmpty())
 
+        // Dante's Notes: the list of topics, then a page (bullets plus a wrapped tail row).
+        val notes = ScreenTranslator(strings, settings)
+        val list = notes.translate(
+            listOf(
+                at("The City", 60, 60, 160, 80), at("Limbus Company", 60, 100, 200, 120),
+                at("The LCB", 60, 140, 150, 160), at("The LCC", 60, 180, 150, 200),
+            ),
+            area, now = 100_000,
+        ).associate { it.source.text to it.text }
+        assertEquals("Город", list["The City"])
+        assertEquals("ЛКБ", list["The LCB"])
+
+        val page = notes.translate(
+            listOf(
+                at("Limbus Company", 60, 100, 200, 120),
+                at("- Limbus Company: The place I work for.", 400, 100, 800, 120),
+                at("- It's a name that should be the most closely related to me... but it's", 400, 130, 900, 150),
+                at("also the hardest to describe for me.", 400, 160, 700, 180),
+                at("Cause... they won't tell me anything. I didn't join the company of my own accord.", 400, 190, 950, 210),
+            ),
+            area, now = 101_000,
+        )
+        val body = page.single { it.storyLine }
+        assertTrue(body.text.startsWith("- Limbus Company: место, где я работаю."))
+        assertTrue("whole page covered: ${body.source.bounds}", body.source.bounds.top <= 100 && body.source.bounds.bottom >= 210)
+        assertEquals("Limbus Company", page.first { !it.storyLine }.text)
+
+        // Leaving the notes for a story scene still works.
+        val back = notes.translate(
+            listOf(at("Gregor lights his cigarette and takes a drag bef", 190, 400, 800, 440, lines = 2)),
+            area, now = 130_000,
+        )
+        assertEquals(1, back.size)
+
         assertEquals("[Удар] Ок", StringRepository.expandKeywords("[OnSucceedAttack] Ок", mapOf("OnSucceedAttack" to "Удар")))
         assertEquals("Урон x", TextStyler.clean("Урон <sprite name=\"Charge\"> x"))
     }

@@ -47,7 +47,8 @@ interface SeamlessDao {
 
     @Query(
         "SELECT rowid, path, normalized FROM en_string WHERE path LIKE 'ScenarioModelCodes%' " +
-            "OR path LIKE '%/teller' OR path LIKE '%/title' OR path LIKE '%/place'",
+            "OR path LIKE '%/teller' OR path LIKE '%/title' OR path LIKE '%/place' " +
+            "OR path GLOB 'StoryTheaterDanteNote[|_]*'",
     )
     suspend fun enLabels(): List<EnStringEntity>
 

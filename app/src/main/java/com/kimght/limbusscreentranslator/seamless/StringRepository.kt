@@ -58,6 +58,14 @@ class StringRepository @Inject constructor(
                         val norm = TextNormalizer.normalize(text)
                         if (norm.none { it in 'a'..'z' }) continue
                         batch += EnStringEntity(path = path, normalized = norm)
+                        // Dante's Notes: each bullet is shown as its own paragraph, index them one by one
+                        // ("path#2"); the translation is always taken for the whole note.
+                        if (isNote(file) && '\n' in text) {
+                            text.split('\n').forEachIndexed { i, line ->
+                                val n = TextNormalizer.normalize(line)
+                                if (n.count { it == ' ' } >= 2) batch += EnStringEntity(path = "$path#$i", normalized = n)
+                            }
+                        }
                     }
                     if (batch.size >= 4000) {
                         dao.insertEn(batch); batch.clear()
@@ -134,14 +142,25 @@ class StringRepository @Inject constructor(
     suspend fun translations(localizationId: String, paths: List<String>): Map<String, String> =
         withContext(Dispatchers.IO) {
             if (paths.isEmpty()) return@withContext emptyMap()
-            val found = paths.chunked(400).flatMap { dao.trFor(localizationId, it) }
-                .associate { it.path to it.text }.toMutableMap()
+            // "path#i" is one line of a longer string: its translation is the whole string's.
+            val base = paths.associateWith { it.substringBefore('#') }
+            val byBase = base.values.distinct().chunked(400).flatMap { dao.trFor(localizationId, it) }
+                .associate { it.path to it.text }
+            val found = HashMap<String, String>()
+            for (p in paths) byBase[base.getValue(p)]?.let { found[p] = it }
             // Packs name the speaker table differently ("ScenarioModelCodes", "...-AutoCreated", "RU_..."):
             // look such strings up by their id inside any file of that kind.
+            // Dante's Notes may carry a language prefix too ("RU_StoryTheaterDanteNote").
             for (p in paths) {
-                if (p in found || !p.startsWith("ScenarioModelCodes")) continue
-                val tail = p.substringAfter('|').replace("%", "")
-                dao.trLike(localizationId, "%ScenarioModelCodes%|$tail").firstOrNull()?.let { found[p] = it.text }
+                if (p in found) continue
+                val b = base.getValue(p)
+                val tail = b.substringAfter('|').replace("%", "")
+                val pattern = when {
+                    b.startsWith("ScenarioModelCodes") -> "%ScenarioModelCodes%|$tail"
+                    isNote(b) -> "%" + b.substringBefore('|') + "|" + tail
+                    else -> continue
+                }
+                dao.trLike(localizationId, pattern).firstOrNull()?.let { found[p] = it.text }
             }
             found
         }
@@ -174,7 +193,10 @@ class StringRepository @Inject constructor(
          * table. Menus, battle and other UI stay as the game shows them.
          */
         fun isStory(file: String): Boolean =
-            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes")
+            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes") || isNote(file)
+
+        /** Dante's Notes (Theater): topic titles and their pages. */
+        fun isNote(file: String): Boolean = file.startsWith("StoryTheaterDanteNote")
 
         fun expandKeywords(text: String, keywords: Map<String, String>): String =
             if ('[' !in text) text else TOKEN.replace(text) { m -> keywords[m.groupValues[1]]?.let { "[$it]" } ?: m.value }
