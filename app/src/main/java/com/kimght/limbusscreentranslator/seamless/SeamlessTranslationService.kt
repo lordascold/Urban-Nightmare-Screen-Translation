@@ -62,6 +62,7 @@ class SeamlessTranslationService : AccessibilityService() {
     private var lastThumb: IntArray? = null
     private var lastNorm: String? = null
     private var failedCaptures = 0
+    private var prevThumb: IntArray? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -159,6 +160,16 @@ class SeamlessTranslationService : AccessibilityService() {
     private suspend fun process(frame: Frame) {
         diag.frames++
         val thumb = withContext(Dispatchers.Default) { FrameTools.thumbnail(frame.bitmap) }
+        // Scrolling or a screen transition: anything drawn now would land in the wrong place.
+        // Take the translation down and read the screen again once it holds still.
+        val moving = FrameTools.changedShare(prevThumb, thumb) > MOTION_SHARE
+        prevThumb = thumb
+        if (moving) {
+            canvas?.clear()
+            lastPlans.clear()
+            lastThumb = null
+            return
+        }
         val diff = FrameTools.frameDiff(lastThumb, thumb)
         if (diff <= 4) return
         lastThumb = thumb
@@ -191,7 +202,7 @@ class SeamlessTranslationService : AccessibilityService() {
 
         val labels = withContext(Dispatchers.Default) {
             // One size for all dialogue on screen: the median of the dialogue blocks, snapped.
-            val dialogueLh = replacements.filter { it.storyLine }
+            val dialogueLh = replacements.filter { it.storyLine && !it.note }
                 .map { it.source.lineHeight }
                 .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
             newPlans.clear()
@@ -213,7 +224,7 @@ class SeamlessTranslationService : AccessibilityService() {
         // Same text in (almost) the same place as last frame: keep its exact box and size,
         // so OCR jitter never makes labels twitch.
         val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
-        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, dialogueLh, r.storyLine)
+        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, if (r.note) null else dialogueLh, r.storyLine, r.note)
         newPlans[r.text] = r.source.bounds to plan
         val textBox = toBitmap(r.source.bounds, frame)
         val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))
@@ -362,6 +373,7 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val TAG = "SeamlessTranslation"
         private const val INTERVAL_MS = 300L
         private const val SLOW_INTERVAL_MS = 1200L
+        private const val MOTION_SHARE = 0.18f
         private const val SCENE_CHANGE_DIFF = 28
         private const val PREFS = "seamless"
         private const val KEY_ENABLED = "enabled"
