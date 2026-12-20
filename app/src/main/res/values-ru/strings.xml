@@ -2,7 +2,7 @@
     <!-- Overlay foreground service -->
     <string name="overlay_notification_channel">Плавающее окно перевода</string>
     <string name="overlay_notification_title">Плавающее окно активно</string>
-    <string name="overlay_notification_text">Нажмите, чтобы открыть Limbus Screen Translator</string>
+    <string name="overlay_notification_text">Нажмите, чтобы открыть Limbus RU</string>
     <string name="overlay_permission_required">Разрешите отображение поверх других приложений, чтобы использовать плавающее окно</string>
 
     <!-- Quick Settings tile -->
@@ -116,4 +116,14 @@
         <item quantity="many">%1$d ЭПИЗОДОВ</item>
         <item quantity="other">%1$d ЭПИЗОДА</item>
     </plurals>
+    <string name="seamless_section">Встроенный перевод</string>
+    <string name="seamless_title">Перевод прямо в игре</string>
+    <string name="seamless_description">Распознаёт реплику на экране и рисует строку активного пака поверх родного окна диалога, в цветах игры. Не нужно выбирать главу и листать: просто играйте. Сама игра не изменяется.</string>
+    <string name="seamless_status_on">● Служба включена</string>
+    <string name="seamless_status_off">○ Служба выключена: включите «Встроенный перевод Limbus» в Спец. возможностях</string>
+    <string name="seamless_status_unsupported">Нужен Android 11 или новее</string>
+    <string name="seamless_open_accessibility">ОТКРЫТЬ СПЕЦ. ВОЗМОЖНОСТИ</string>
+    <string name="seamless_hint">Если переключатель серый: Настройки → Приложения → Limbus RU → ⋮ → Разрешить ограниченные настройки. Android 14+: нажатия сразу идут в игру. Android 11–13: нажмите на перевод, чтобы листать дальше.</string>
+    <string name="seamless_service_label">Встроенный перевод Limbus</string>
+    <string name="seamless_service_description">Считывает диалоги Limbus Company с экрана распознаванием текста на устройстве и рисует поверх перевод. Снимки экрана не покидают телефон и нужны только для поиска текущей реплики.</string>
 </resources>

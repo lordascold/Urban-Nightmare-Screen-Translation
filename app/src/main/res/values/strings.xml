@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name" translatable="false">Limbus Screen Translator</string>
+    <string name="app_name" translatable="false">Limbus RU</string>
 
     <!-- Overlay foreground service -->
     <string name="overlay_notification_channel">Translation overlay</string>
     <string name="overlay_notification_title">Translation overlay active</string>
-    <string name="overlay_notification_text">Tap to open Limbus Screen Translator</string>
+    <string name="overlay_notification_text">Tap to open Limbus RU</string>
     <string name="overlay_permission_required">Allow drawing over other apps to use the overlay</string>
 
     <!-- Quick Settings tile -->
@@ -116,4 +116,14 @@
         <item quantity="one">%1$d EPISODE</item>
         <item quantity="other">%1$d EPISODES</item>
     </plurals>
+    <string name="seamless_section">Built-in translation</string>
+    <string name="seamless_title">Translate inside the game</string>
+    <string name="seamless_description">Recognises the dialogue on screen and paints the active pack\'s line over the game\'s own text box, in the game\'s colours. No chapter picking, no scrolling: just play. The game itself is not modified.</string>
+    <string name="seamless_status_on">● Service is on</string>
+    <string name="seamless_status_off">○ Service is off: enable \"Limbus built-in translation\" in Accessibility</string>
+    <string name="seamless_status_unsupported">Requires Android 11 or newer</string>
+    <string name="seamless_open_accessibility">OPEN ACCESSIBILITY SETTINGS</string>
+    <string name="seamless_hint">If the switch is greyed out, open Settings → Apps → Limbus RU → ⋮ → Allow restricted settings. Android 14+: taps go straight to the game. Android 11–13: tap the translation to advance.</string>
+    <string name="seamless_service_label">Limbus built-in translation</string>
+    <string name="seamless_service_description">Reads Limbus Company dialogue from the screen with on-device text recognition and draws the translation over it. Screenshots never leave the device and are only used to find the current line.</string>
 </resources>
