@@ -2,7 +2,7 @@
     <!-- Overlay foreground service -->
     <string name="overlay_notification_channel">Плавающее окно перевода</string>
     <string name="overlay_notification_title">Плавающее окно активно</string>
-    <string name="overlay_notification_text">Нажмите, чтобы открыть Limbus RU</string>
+    <string name="overlay_notification_text">Нажмите, чтобы открыть Urban Nightmare</string>
     <string name="overlay_permission_required">Разрешите отображение поверх других приложений, чтобы использовать плавающее окно</string>
 
     <!-- Quick Settings tile -->
@@ -28,7 +28,8 @@
     <string name="home_open_overlay">Играть с переводом</string>
     <string name="home_manage_localization">Управление локализацией</string>
     <string name="home_whats_new">Что нового</string>
-    <string name="home_description">Описание</string>
+    <string name="home_description">Что переводится</string>
+    <string name="home_scope">Перевод рисуется прямо поверх текста игры:\n\n- **Сюжет:** Канто, Интервалло и истории Личностей — реплики, повествование, имена говорящих и названия мест.\n- **«Заметки Данте»:** список тем и страницы заметок.\n\nНе переводится: главное меню, бой, навыки, предметы, экраны событий и строки с числами. Файлы игры не изменяются: текст считывается с экрана на самом телефоне.\n\nТекст перевода берётся из активного пака: %1$s.</string>
     <string name="home_update_badge">ОБНОВЛЕНИЕ</string>
     <string name="home_version_via_source">%1$s · из %2$s</string>
     <string name="home_empty">Нет активной локализации.\nУстановите её и сделайте активной.</string>
@@ -123,11 +124,11 @@
     <string name="seamless_status_off">○ Служба выключена: включите «Встроенный перевод Limbus» в Спец. возможностях</string>
     <string name="seamless_status_unsupported">Нужен Android 11 или новее</string>
     <string name="seamless_open_accessibility">ОТКРЫТЬ СПЕЦ. ВОЗМОЖНОСТИ</string>
-    <string name="seamless_hint">Если переключатель серый: Настройки → Приложения → Limbus RU → ⋮ → Разрешить ограниченные настройки. Лучше всего на Android 14+; на 11–13 перевод на миг мигает, когда экран перечитывается.</string>
-    <string name="seamless_service_label">Встроенный перевод Limbus</string>
-    <string name="seamless_service_description">Считывает диалоги Limbus Company с экрана распознаванием текста на устройстве и рисует поверх перевод. Снимки экрана не покидают телефон и нужны только для поиска текущей реплики.</string>
+    <string name="seamless_hint">Если переключатель серый: Настройки → Приложения → Urban Nightmare → ⋮ → Разрешить ограниченные настройки. Лучше всего на Android 14+; на 11–13 перевод на миг мигает, когда экран перечитывается.</string>
+    <string name="seamless_service_label">Urban Nightmare</string>
+    <string name="seamless_service_description">Считывает сюжетные диалоги и «Заметки Данте» Limbus Company с экрана распознаванием текста на устройстве и рисует поверх перевод. Снимки экрана не покидают телефон и нужны только для поиска текущей реплики.</string>
     <string name="seamless_setup_title">Остался один шаг</string>
-    <string name="seamless_setup_message">Чтобы переводить всю игру прямо на экране, включите «Встроенный перевод Limbus» в Спец. возможностях. Он читает экран игры только на телефоне и не трогает файлы игры.\n\nЕсли переключатель серый: Настройки → Приложения → Limbus RU → ⋮ → Разрешить ограниченные настройки.</string>
+    <string name="seamless_setup_message">Чтобы переводить сюжет прямо на экране, включите «Urban Nightmare» в Спец. возможностях. Он читает экран игры только на телефоне и не трогает файлы игры.\n\nЕсли переключатель серый: Настройки → Приложения → Urban Nightmare → ⋮ → Разрешить ограниченные настройки.</string>
     <string name="seamless_setup_open">Открыть настройки</string>
     <string name="seamless_pack_reinstall">Переустановите активный пак один раз: эта версия также загружает из него текст меню и боя.</string>
     <string name="seamless_game_missing">Limbus Company не установлена</string>

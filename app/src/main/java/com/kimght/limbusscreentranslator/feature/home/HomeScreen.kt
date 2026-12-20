@@ -121,10 +121,11 @@ private fun HomeContent(
 
             androidx.compose.foundation.layout.Spacer(Modifier.size(22.dp))
             val whatsNew = active.hasUpdate
+            // The pack's own description talks about the whole game; say what this app actually translates.
             val changelog = if (whatsNew) {
                 active.updateDescription?.takeIf { it.isNotBlank() } ?: active.description
             } else {
-                active.description
+                stringResource(R.string.home_scope, active.name)
             }
             SectionLabel(
                 stringResource(if (whatsNew) R.string.home_whats_new else R.string.home_description),
