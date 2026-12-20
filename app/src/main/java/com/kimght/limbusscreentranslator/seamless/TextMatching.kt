@@ -5,7 +5,16 @@ import kotlin.math.min
 
 /** Text helpers shared by the reference index and the on-screen matcher. */
 object TextNormalizer {
-    private val TAG = Regex("<[^>]*>")
+    /**
+     * Unity rich-text tags only. Dante's lines are themselves wrapped in angle brackets
+     * ("<Kngh... Just wait...>"), so "anything between < and >" must never be treated as a tag.
+     */
+    val TAG = Regex(
+        "</?(?:b|i|u|s|color|size|sprite|link|style|font|align|mark|sup|sub|br|noparse|nobr|alpha|cspace|" +
+            "indent|line-height|line-indent|margin|mspace|pos|space|voffset|width|rotate|gradient|lowercase|" +
+            "uppercase|smallcaps|allcaps|material|page|ruby)(?:[=\\s][^>]*)?>",
+        RegexOption.IGNORE_CASE,
+    )
     private val NON_WORD = Regex("[^a-z0-9]+")
 
     /** Lowercase ASCII words separated by single spaces; rich-text tags and punctuation dropped. */

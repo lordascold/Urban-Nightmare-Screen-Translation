@@ -23,6 +23,15 @@ class LineMatcherTest {
     }
 
     @Test
+    fun danteSpeechInAngleBracketsIsText() {
+        assertEquals(
+            "kngh just wait til i get the the likes of you will be no match for",
+            TextNormalizer.normalize("<Kngh… Just wait ‘til I get the ■■■■■■… The likes of you will be no match for…>"),
+        )
+        assertEquals("hi there", TextNormalizer.normalize("<color=#ff0000>hi</color> <sprite name=\"Charge\">there"))
+    }
+
+    @Test
     fun matchesNoisyOcr() {
         val ocr = TextNormalizer.normalize("More peop1e are visiting us each day, and twice the n0ise fills the air")
         val m = LineMatcher.best(ocr, script)!!

@@ -9,10 +9,14 @@ import com.kimght.limbusscreentranslator.domain.markup.DialogueMarkup
 
 /** Game rich text (<color>, <b>, <i>, ...) rendered as Android spans. */
 object TextStyler {
-    /** Any tag except bold/italic/colour (sprites, links, sizes...) is dropped; the game draws icons there. */
-    private val FOREIGN_TAG = Regex("<(?!/?(?:b|i|color)\\b)[^>]*>", RegexOption.IGNORE_CASE)
-
-    fun clean(raw: String): String = FOREIGN_TAG.replace(raw, "").replace(Regex("[ \\t]{2,}"), " ").trim()
+    /**
+     * Rich-text tags except bold/italic/colour (sprites, links, sizes...) are dropped; the game
+     * draws icons there. Dante's "<...>" speech is not a tag and is kept.
+     */
+    fun clean(raw: String): String = TextNormalizer.TAG.replace(raw) { m ->
+        val name = m.value.trimStart('<', '/').takeWhile { it.isLetter() }.lowercase()
+        if (name == "b" || name == "i" || name == "color") m.value else ""
+    }.replace(Regex("[ \\t]{2,}"), " ").trim()
 
     fun render(raw: String): CharSequence {
         val out = SpannableStringBuilder()
