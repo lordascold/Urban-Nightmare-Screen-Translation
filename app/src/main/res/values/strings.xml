@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name" translatable="false">Limbus RU</string>
+    <string name="app_name" translatable="false">Urban Nightmare</string>
 
     <!-- Overlay foreground service -->
     <string name="overlay_notification_channel">Translation overlay</string>
     <string name="overlay_notification_title">Translation overlay active</string>
-    <string name="overlay_notification_text">Tap to open Limbus RU</string>
+    <string name="overlay_notification_text">Tap to open Urban Nightmare</string>
     <string name="overlay_permission_required">Allow drawing over other apps to use the overlay</string>
 
     <!-- Quick Settings tile -->
@@ -30,7 +30,8 @@
     <string name="home_open_overlay">Play translated</string>
     <string name="home_manage_localization">Manage localization</string>
     <string name="home_whats_new">What\'s New</string>
-    <string name="home_description">Description</string>
+    <string name="home_description">What is translated</string>
+    <string name="home_scope">Translated in place, right over the game text:\n\n- **Story:** Cantos, Intervallos and Identity stories — dialogue, narration, speaker names and locations.\n- **Dante\'s Notes:** the topic list and note pages.\n\nNot translated: main menu, battle, skills, items, event screens and lines with numbers. Game files are never touched: the text is read from the screen on the phone.\n\nTranslation text comes from the active pack: %1$s.</string>
     <string name="home_update_badge">UPDATE</string>
     <string name="home_version_via_source">%1$s · via %2$s</string>
     <string name="home_empty">No localization is active.\nInstall one and set it active.</string>
@@ -123,11 +124,11 @@
     <string name="seamless_status_off">○ Service is off: enable \"Limbus built-in translation\" in Accessibility</string>
     <string name="seamless_status_unsupported">Requires Android 11 or newer</string>
     <string name="seamless_open_accessibility">OPEN ACCESSIBILITY SETTINGS</string>
-    <string name="seamless_hint">If the switch is greyed out, open Settings → Apps → Limbus RU → ⋮ → Allow restricted settings. Best on Android 14+; on 11–13 the translation blinks briefly while the screen is re-read.</string>
-    <string name="seamless_service_label">Limbus built-in translation</string>
+    <string name="seamless_hint">If the switch is greyed out, open Settings → Apps → Urban Nightmare → ⋮ → Allow restricted settings. Best on Android 14+; on 11–13 the translation blinks briefly while the screen is re-read.</string>
+    <string name="seamless_service_label">Urban Nightmare</string>
     <string name="seamless_service_description">Reads Limbus Company dialogue from the screen with on-device text recognition and draws the translation over it. Screenshots never leave the device and are only used to find the current line.</string>
     <string name="seamless_setup_title">One step left</string>
-    <string name="seamless_setup_message">To translate the whole game in place, turn on \"Limbus built-in translation\" in Accessibility. It reads the game screen on your phone only and never touches the game files.\n\nIf the switch is greyed out: Settings → Apps → Limbus RU → ⋮ → Allow restricted settings.</string>
+    <string name="seamless_setup_message">To translate the story in place, turn on \"Urban Nightmare\" in Accessibility. It reads the game screen on your phone only and never touches the game files.\n\nIf the switch is greyed out: Settings → Apps → Urban Nightmare → ⋮ → Allow restricted settings.</string>
     <string name="seamless_setup_open">Open settings</string>
     <string name="seamless_pack_reinstall">Reinstall the active pack once: this version also imports its menu and battle text.</string>
     <string name="seamless_game_missing">Limbus Company is not installed</string>

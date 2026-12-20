@@ -15,7 +15,7 @@ val Limbus800 = Color(0xFF773F1C)
 val Limbus900 = Color(0xFF66361D)
 val Limbus950 = Color(0xFF3B1B0D)
 
-val BgBackground = Color(0xFF231C20)
+val BgBackground = Color(0xFF0E0E11)
 
 val Danger = Color(0xFFCF3723)
 
@@ -25,7 +25,7 @@ val Hairline = Limbus600.copy(alpha = 0.30f)
 
 val HairlineStrong = Limbus600.copy(alpha = 0.50f)
 
-val InsetBg = Color(0x40000000)
+val InsetBg = Color(0xFF17171C)
 
 val LimbusDarkColorScheme = darkColorScheme(
     primary = Limbus500,
