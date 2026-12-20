@@ -21,6 +21,7 @@ class PackInstaller(
     private val cacheRoot: File,
     private val clock: () -> Long = System::currentTimeMillis,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val stringsSink: com.kimght.limbusscreentranslator.seamless.PackStringsSink? = null,
 ) {
 
     fun install(localization: Localization, sourceName: String): Flow<InstallState> = channelFlow {
@@ -86,6 +87,8 @@ class PackInstaller(
                     // Scenarios are parsed from the archive lazily while they stream into
                     // the writer, so the pack is never extracted or held in memory whole.
                     writer.replacePack(pack, PackContentParser.parse(archive, languageDirPrefix))
+                    // Every string of the pack (UI, battle, story) for the built-in translation.
+                    stringsSink?.storePack(PackKey.of(sourceName, localization.id), archive, languageDirPrefix)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: PackParseException) {

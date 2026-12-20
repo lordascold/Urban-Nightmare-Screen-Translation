@@ -26,6 +26,7 @@ import com.kimght.limbusscreentranslator.ui.theme.LimbusScreenTranslatorTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -37,6 +38,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var overlayLauncher: OverlayLauncher
+
+    @Inject
+    lateinit var seamlessStrings: com.kimght.limbusscreentranslator.seamless.StringRepository
 
     @Volatile
     private var currentLanguage: String = AppSettings.defaultUiLanguage()
@@ -84,10 +88,46 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchOverlay() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            launchTranslatedGame()
+            return
+        }
         if (needsNotificationPermission()) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             startOverlayService()
+        }
+    }
+
+    /** Built-in translation: make sure the service is on and the pack is imported, then start the game. */
+    private fun launchTranslatedGame() {
+        val res = localizedTo(currentLanguage)
+        if (!com.kimght.limbusscreentranslator.seamless.SeamlessSetup.isServiceEnabled(this)) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle(res.getString(R.string.seamless_setup_title))
+                .setMessage(res.getString(R.string.seamless_setup_message))
+                .setPositiveButton(res.getString(R.string.seamless_setup_open)) { _, _ ->
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                .setNegativeButton(res.getString(R.string.common_cancel), null)
+                .show()
+            return
+        }
+        lifecycleScope.launch {
+            val active = settings.settings.first().activeLocalizationId ?: return@launch
+            if (!seamlessStrings.hasPack(active)) {
+                Toast.makeText(this@MainActivity, res.getString(R.string.seamless_pack_reinstall), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            com.kimght.limbusscreentranslator.seamless.SeamlessTranslationService.setEnabled(this@MainActivity, true)
+            val game = packageManager.getLaunchIntentForPackage(
+                com.kimght.limbusscreentranslator.seamless.SeamlessTranslationService.GAME_PACKAGE,
+            )
+            if (game == null) {
+                Toast.makeText(this@MainActivity, res.getString(R.string.seamless_game_missing), Toast.LENGTH_LONG).show()
+            } else {
+                startActivity(game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
     }
 

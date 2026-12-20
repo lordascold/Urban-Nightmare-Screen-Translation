@@ -26,8 +26,8 @@
     <string name="home_active_localization">Active Localization</string>
     <string name="home_close_overlay">Close Overlay</string>
     <string name="home_installing">Installing…</string>
-    <string name="home_update_open_overlay">Update &amp; Open Overlay</string>
-    <string name="home_open_overlay">Open Overlay</string>
+    <string name="home_update_open_overlay">Update &amp; play translated</string>
+    <string name="home_open_overlay">Play translated</string>
     <string name="home_manage_localization">Manage localization</string>
     <string name="home_whats_new">What\'s New</string>
     <string name="home_description">Description</string>
@@ -118,12 +118,18 @@
     </plurals>
     <string name="seamless_section">Built-in translation</string>
     <string name="seamless_title">Translate inside the game</string>
-    <string name="seamless_description">Recognises the dialogue on screen and paints the active pack\'s line over the game\'s own text box, in the game\'s colours. No chapter picking, no scrolling: just play. The game itself is not modified.</string>
+    <string name="seamless_description">Recognises all English text on the game screen (dialogue, names, menus, buttons, battle) and repaints it in place with the active pack\'s translation, in the game\'s colours. The game itself is not modified.</string>
     <string name="seamless_status_on">● Service is on</string>
     <string name="seamless_status_off">○ Service is off: enable \"Limbus built-in translation\" in Accessibility</string>
     <string name="seamless_status_unsupported">Requires Android 11 or newer</string>
     <string name="seamless_open_accessibility">OPEN ACCESSIBILITY SETTINGS</string>
-    <string name="seamless_hint">If the switch is greyed out, open Settings → Apps → Limbus RU → ⋮ → Allow restricted settings. Android 14+: taps go straight to the game. Android 11–13: tap the translation to advance.</string>
+    <string name="seamless_hint">If the switch is greyed out, open Settings → Apps → Limbus RU → ⋮ → Allow restricted settings. Best on Android 14+; on 11–13 the translation blinks briefly while the screen is re-read.</string>
     <string name="seamless_service_label">Limbus built-in translation</string>
     <string name="seamless_service_description">Reads Limbus Company dialogue from the screen with on-device text recognition and draws the translation over it. Screenshots never leave the device and are only used to find the current line.</string>
+    <string name="seamless_setup_title">One step left</string>
+    <string name="seamless_setup_message">To translate the whole game in place, turn on \"Limbus built-in translation\" in Accessibility. It reads the game screen on your phone only and never touches the game files.\n\nIf the switch is greyed out: Settings → Apps → Limbus RU → ⋮ → Allow restricted settings.</string>
+    <string name="seamless_setup_open">Open settings</string>
+    <string name="seamless_pack_reinstall">Reinstall the active pack once: this version also imports its menu and battle text.</string>
+    <string name="seamless_game_missing">Limbus Company is not installed</string>
+    <string name="seamless_status_preparing">● Preparing English text (first run, under a minute)…</string>
 </resources>

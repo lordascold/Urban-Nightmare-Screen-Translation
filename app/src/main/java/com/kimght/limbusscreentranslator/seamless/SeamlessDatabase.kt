@@ -1,0 +1,65 @@
+package com.kimght.limbusscreentranslator.seamless
+
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Fts4
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+
+/** Every English string of the game, full-text indexed on its normalized words. */
+@Fts4(notIndexed = ["path"])
+@Entity(tableName = "en_string")
+data class EnStringEntity(
+    @PrimaryKey @ColumnInfo(name = "rowid") val rowId: Int = 0,
+    val path: String,
+    val normalized: String,
+)
+
+/** The same strings from an installed translation pack, by path. */
+@Entity(tableName = "tr_string", primaryKeys = ["localizationId", "path"])
+data class TrStringEntity(
+    val localizationId: String,
+    val path: String,
+    val text: String,
+)
+
+@Dao
+interface SeamlessDao {
+    @Insert
+    suspend fun insertEn(rows: List<EnStringEntity>)
+
+    @Query("DELETE FROM en_string")
+    suspend fun clearEn()
+
+    @Query("SELECT COUNT(*) FROM en_string")
+    suspend fun enCount(): Int
+
+    @Query("SELECT rowid, path, normalized FROM en_string WHERE normalized MATCH :query LIMIT :limit")
+    suspend fun searchEn(query: String, limit: Int): List<EnStringEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTr(rows: List<TrStringEntity>)
+
+    @Query("DELETE FROM tr_string WHERE localizationId = :localizationId")
+    suspend fun clearTr(localizationId: String)
+
+    @Query("SELECT COUNT(*) FROM tr_string WHERE localizationId = :localizationId")
+    suspend fun trCount(localizationId: String): Int
+
+    @Query("SELECT * FROM tr_string WHERE localizationId = :localizationId AND path IN (:paths)")
+    suspend fun trFor(localizationId: String, paths: List<String>): List<TrStringEntity>
+}
+
+@Database(entities = [EnStringEntity::class, TrStringEntity::class], version = 1, exportSchema = false)
+abstract class SeamlessDatabase : RoomDatabase() {
+    abstract fun dao(): SeamlessDao
+
+    companion object {
+        const val NAME = "seamless.db"
+    }
+}
