@@ -96,8 +96,11 @@ class ScreenTranslator @Inject constructor(
             val hit = (if (inScene && zones.dialogue(p.bounds)) predict(active, norm) else null)
                 ?: cached(active, norm) ?: continue
             val m = hit.second
-            if (!m.path.startsWith("StoryData/") || m.field != "content") continue
+            if (!StringRepository.isLinePath(m.path)) continue
+            val rpg = m.path.startsWith("RPGSystem/")
             val accepted = when {
+                // RPG windows sit anywhere on the map: a long line that matches well is enough.
+                rpg -> m.score >= 0.85 || (inScene && m.file == lastStory?.file)
                 zones.dialogue(p.bounds) ->
                     inScene || (words(p) >= START_WORDS && m.score >= START_SCORE) ||
                         (m.score >= 0.95 && !m.partial)
@@ -118,7 +121,8 @@ class ScreenTranslator @Inject constructor(
         // 2. Short pieces in the dialogue box: the typewriter's first words, or a short line.
         for (l in Paragraphs.build(lines.filter { it !in used }) + lines) {
             if (l in used || words(l) >= 4) continue
-            if (!zones.dialogue(l.bounds) && !logScreen) continue
+            val rpgScene = lastStory?.path?.startsWith("RPGSystem/") == true && now - storySeenAt <= SCENE_MS
+            if (!zones.dialogue(l.bounds) && !logScreen && !rpgScene) continue
             val norm = TextNormalizer.normalize(l.text)
             if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
             val inScene = now - storySeenAt <= SCENE_MS
@@ -134,6 +138,23 @@ class ScreenTranslator @Inject constructor(
             take(l, replacement(active, zones.widen(l, hit.second.partial), hit, story = true))
         }
         if (now - storySeenAt > SCENE_MS || logScreen) return dialogue
+
+        // RPG windows name the speaker just above the line (anywhere on screen).
+        val rpgNames = ArrayList<Replacement>()
+        for (d in dialogue.filter { it.source.text.isNotEmpty() && lastStory?.path?.startsWith("RPGSystem/") == true }) {
+            val lh = d.source.lineHeight
+            for (l in lines) {
+                if (l in used || words(l) > 3) continue
+                val b = l.bounds
+                val above = b.bottom <= d.source.bounds.top + lh / 3 && b.bottom >= d.source.bounds.top - lh * 5 / 2
+                if (!above || b.right < d.source.bounds.left - lh * 2 || b.left > d.source.bounds.right) continue
+                val norm = TextNormalizer.normalize(l.text)
+                if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
+                val hit = label(active, norm) ?: continue
+                rpgNames += replacement(active, l, hit)
+                used += l
+            }
+        }
 
         // 3. Speaker plate, its title, and the place caption (left edge): names and places only.
         val labels = ArrayList<Replacement>()
@@ -151,7 +172,7 @@ class ScreenTranslator @Inject constructor(
             labels += replacement(active, l, hit)
             used += l
         }
-        return dialogue + labels
+        return dialogue + rpgNames + labels
     }
 
     private var noteSeenAt = Long.MIN_VALUE / 2
@@ -323,7 +344,7 @@ class ScreenTranslator @Inject constructor(
         val last = lastStory ?: return null
         if (last.rowId <= 0 || norm.length < 2) return null
         val next = strings.englishRows(last.rowId, last.rowId + NEXT_LINES)
-            .filter { it.path.substringBefore('|') == last.file && it.path.endsWith("/content") }
+            .filter { it.path.substringBefore('|') == last.file && StringRepository.isLinePath(it.path) }
             .sortedBy { it.rowId }
         for (c in next) {
             val ref = c.normalized
@@ -343,7 +364,7 @@ class ScreenTranslator @Inject constructor(
     /** A short line said exactly so somewhere in the story ("Ah...", "Huh?"). */
     private suspend fun shortLine(active: String, norm: String): Pair<String, LineMatch>? {
         val hit = if (cache.containsKey(norm)) cache[norm] else exact(active, norm, story = true).also { cache[norm] = it }
-        return hit?.takeIf { it.second.field == "content" }
+        return hit?.takeIf { StringRepository.isLinePath(it.second.path) }
     }
 
     /**
@@ -394,7 +415,7 @@ class ScreenTranslator @Inject constructor(
     private suspend fun exact(active: String, norm: String, story: Boolean): Pair<String, LineMatch>? {
         val rows = strings.searchEnglish("\"$norm\"", 300)
             .filter { it.normalized == norm }
-            .filter { if (story) it.path.endsWith("/content") else true }
+            .filter { if (story) StringRepository.isLinePath(it.path) else true }
         if (rows.isEmpty()) return null
         val tr = strings.translations(active, rows.take(80).map { it.path })
         val best = tr.values.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return null

@@ -16,7 +16,11 @@ object Paragraphs {
         val rows = mergeRows(lines.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left })))
         val paragraphs = ArrayList<MutableList<OcrText>>()
         for (row in rows.sortedBy { it.bounds.top }) {
-            val target = paragraphs.lastOrNull { p -> continues(p.last(), row) }
+            // A short first row over a long one is a heading (a speaker's name over an RPG speech
+            // window), not the start of the paragraph.
+            val target = paragraphs.lastOrNull { p ->
+                continues(p.last(), row) && !(p.size == 1 && isHeading(p[0], row))
+            }
             if (target != null) target += row else paragraphs += mutableListOf(row)
         }
         return paragraphs.map { join(it) }
@@ -66,6 +70,9 @@ object Paragraphs {
         }
         return groups.filter { it.size >= 2 }.map { join(it) to it.toList() }
     }
+
+    private fun isHeading(a: OcrText, next: OcrText): Boolean =
+        a.text.trim().split(Regex("\\s+")).size <= 3 && a.bounds.width() * 3 < next.bounds.width()
 
     private fun similarSize(a: OcrText, b: OcrText): Boolean {
         val r = a.lineHeight.toFloat() / max(1, b.lineHeight)

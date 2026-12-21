@@ -309,7 +309,16 @@ class StringRepository @Inject constructor(
          * table. Menus, battle and other UI stay as the game shows them.
          */
         fun isStory(file: String): Boolean =
-            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes") || isNote(file)
+            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes") || isNote(file) || isRpg(file)
+
+        /** Canto 10's RPG exploration: dialogue, narration and answer choices. */
+        fun isRpg(file: String): Boolean =
+            file.startsWith("RPGSystem/rpg-loc-dialogue") || file.startsWith("RPGSystem/rpg-loc-narration")
+
+        /** A spoken or narrated line (not a name or caption) of the story or of the RPG part. */
+        fun isLinePath(path: String): Boolean =
+            (path.startsWith("StoryData/") && path.endsWith("/content")) ||
+                (path.startsWith("RPGSystem/") && path.endsWith("/text"))
 
         /** Dante's Notes (Theater): topic titles and their pages. */
         fun isNote(file: String): Boolean = file.startsWith("StoryTheaterDanteNote")

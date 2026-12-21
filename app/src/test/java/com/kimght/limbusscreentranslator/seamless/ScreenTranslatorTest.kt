@@ -207,4 +207,39 @@ class ScreenTranslatorTest {
         val caption = out.first { it.text.startsWith("Корпорация") }
         assertTrue("caption covers both rows: ${caption.source.bounds}", caption.source.bounds.top <= 20 && caption.source.bounds.bottom >= 56)
     }
+
+    @Test
+    fun rpgDialogueWindowAndSpeaker() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val key = PackKey.of("test", "rpg")
+        val sample = File(javaClass.classLoader!!.getResource("seamless/ru_rpg.zip").toURI())
+        ZipFile(sample).use { strings.storePack(key, it, "localize/") }
+        val dir = Files.createTempDirectory("ds").toFile()
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(dir, "s.preferences_pb") })
+        settings.setActiveLocalizationId(key)
+        val translator = ScreenTranslator(strings, settings)
+
+        // A speech window over the map, upper middle of the screen.
+        val out = translator.translate(
+            listOf(
+                at("Yi Sang", 400, 80, 470, 98),
+                OcrBlock(
+                    OcrText(
+                        "Dante. I am well aware that circumstances weigh heavily upon us... But ought we not hasten to find Meursault?",
+                        Rect(400, 105, 800, 145), 20, 2,
+                    ),
+                    listOf(
+                        OcrText("Dante. I am well aware that circumstances weigh heavily upon us...", Rect(400, 105, 800, 125), 20, 1),
+                        OcrText("But ought we not hasten to find Meursault?", Rect(400, 125, 700, 145), 20, 1),
+                    ),
+                ),
+            ),
+            area, now = 1_000,
+        )
+        val texts = out.map { it.text }
+        assertTrue("rpg line: $texts", texts.any { it.startsWith("Данте. Мне ведомо") })
+        assertTrue("speaker: $texts", "И Сан" in texts)
+    }
 }
