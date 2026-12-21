@@ -110,10 +110,6 @@ private fun SettingsContent(
         Spacer(Modifier.size(12.dp))
         SeamlessCard()
 
-        Spacer(Modifier.size(20.dp))
-        SectionLabel(stringResource(R.string.settings_overlay))
-        Spacer(Modifier.size(12.dp))
-        OpacityCard(percent = state.opacityPercent, opacity = state.opacity, onOpacity = onOpacity)
 
         Spacer(Modifier.size(20.dp))
         SectionLabel(stringResource(R.string.settings_theme))

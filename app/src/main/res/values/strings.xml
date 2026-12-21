@@ -8,7 +8,7 @@
     <string name="overlay_permission_required">Allow drawing over other apps to use the overlay</string>
 
     <!-- Quick Settings tile -->
-    <string name="tile_label">Translation Overlay</string>
+    <string name="tile_label">Urban Nightmare</string>
 
     <!-- Launcher shortcuts -->
     <string name="shortcut_play_short">Play</string>

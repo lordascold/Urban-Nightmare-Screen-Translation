@@ -6,7 +6,7 @@
     <string name="overlay_permission_required">Разрешите отображение поверх других приложений, чтобы использовать плавающее окно</string>
 
     <!-- Quick Settings tile -->
-    <string name="tile_label">Переводчик</string>
+    <string name="tile_label">Urban Nightmare</string>
 
     <!-- Launcher shortcuts -->
     <string name="shortcut_play_short">Играть</string>

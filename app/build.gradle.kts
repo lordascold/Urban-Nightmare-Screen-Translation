@@ -17,7 +17,7 @@ android {
 
     defaultConfig {
         applicationId = "com.kimght.limbusscreentranslator.ru"
-        minSdk = 28
+        minSdk = 30
         targetSdk = 36
         versionCode = providers.gradleProperty("appVersionCode").getOrElse("1").toInt()
         versionName = providers.gradleProperty("appVersionName").getOrElse("1.0")
