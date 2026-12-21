@@ -176,4 +176,35 @@ class ScreenTranslatorTest {
         }
         ZipFile(zipFile).use { assertEquals("Limbus-Localization-Files-English/", StringRepository.englishPrefix(it)) }
     }
+
+    @Test
+    fun sceneOpeningShortLineAndTwoRowCaption() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val key = PackKey.of("test", "c10")
+        val sample = File(javaClass.classLoader!!.getResource("seamless/ru_s1044b.zip").toURI())
+        ZipFile(sample).use { strings.storePack(key, it, "localize/") }
+        val dir = Files.createTempDirectory("ds").toFile()
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(dir, "s.preferences_pb") })
+        settings.setActiveLocalizationId(key)
+        val translator = ScreenTranslator(strings, settings)
+        val game = Rect(0, 0, 1040, 480)
+
+        // First frame of the scene (Canto 10): caption on two rows, half of row one under the lamp.
+        val out = translator.translate(
+            listOf(
+                at("Suicide Vending", 75, 20, 198, 36),
+                at("Machine Entrance", 72, 38, 196, 56),
+                at("Dante", 100, 365, 140, 382),
+                at("<Is everyone okay?>", 205, 390, 338, 407),
+            ),
+            game, now = 1_000,
+        )
+        val texts = out.map { it.text }
+        assertTrue("short opening line: $texts", "<Все в порядке?>" in texts)
+        assertTrue("caption: $texts", "Корпорация N, Вход в Автомат Самоубийств" in texts)
+        val caption = out.first { it.text.startsWith("Корпорация") }
+        assertTrue("caption covers both rows: ${caption.source.bounds}", caption.source.bounds.top <= 20 && caption.source.bounds.bottom >= 56)
+    }
 }

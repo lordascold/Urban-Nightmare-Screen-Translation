@@ -268,7 +268,7 @@ class SeamlessTranslationService : AccessibilityService() {
         // Same text in (almost) the same place as last frame: keep its exact box and size,
         // so OCR jitter never makes labels twitch.
         val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
-        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, if (r.note) null else dialogueLh, r.storyLine, r.note)
+        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, if (r.note || !r.storyLine) null else dialogueLh, r.storyLine, r.note)
         newPlans[r.text] = r.source.bounds to plan
         val textBox = toBitmap(r.source.bounds, frame)
         val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))

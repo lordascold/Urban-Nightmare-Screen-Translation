@@ -65,7 +65,8 @@ object LabelLayout {
         note: Boolean = false,
     ): LabelPlan {
         val short = min(screen.width(), screen.height())
-        val dialogue = storyLine || isDialogue(source)
+        // Names, titles and captions stay one line even when OCR read them as two rows.
+        val dialogue = storyLine || (dialogueLineHeight != null && isDialogue(source))
         // Narration in the middle of the screen stays centred, like the game draws it.
         val narration = storyLine && !note && source.bounds.left > screen.left + screen.width() * 0.3f &&
             abs(source.bounds.centerX() - screen.centerX()) < screen.width() * 0.08f
