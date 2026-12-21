@@ -309,7 +309,11 @@ class StringRepository @Inject constructor(
          * table. Menus, battle and other UI stay as the game shows them.
          */
         fun isStory(file: String): Boolean =
-            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes") || isNote(file) || isRpg(file)
+            file.startsWith("StoryData/") || file.startsWith("ScenarioModelCodes") || isNote(file) || isRpg(file) ||
+                isMachine(file)
+
+        /** Canto 10's Suicide Vending Machine screen (its question and announcements). */
+        fun isMachine(file: String): Boolean = file.startsWith("RPGSuicideBoxUI")
 
         /** Canto 10's RPG exploration: dialogue, narration and answer choices. */
         fun isRpg(file: String): Boolean =

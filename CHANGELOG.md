@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.19.0
+**EN**
+- The opening lines of Canto chapters (a single line in the middle of a black screen) are translated.
+- Canto 10: the Suicide Vending Machine's screen (its question in the middle of the red screen) is translated.
+
+**RU**
+- Переводятся вступительные строки глав Канто (одна строка посреди чёрного экрана).
+- Канто 10: переводится экран Машины самоубийств (вопрос посреди красного экрана).
+
 ## 2.18.1
 **EN**
 - Update check is no longer held back for an hour: the app looks for a new release every time it is opened or returned to (at most once in 5 minutes), so a fresh release is offered right away.

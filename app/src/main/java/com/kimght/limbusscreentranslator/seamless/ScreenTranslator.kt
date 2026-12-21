@@ -97,6 +97,17 @@ class ScreenTranslator @Inject constructor(
             lines.filterTo(used) { Rect.intersects(it.bounds, p.bounds) }
         }
 
+        // 0. The Suicide Vending Machine's screen (Canto 10): its question is one OCR block in
+        // the middle of the screen. It is not a scene: the story state stays as it is.
+        for (b in blocks) {
+            val t = b.whole
+            if (words(t) < 4) continue
+            val hit = cached(active, TextNormalizer.normalize(t.text)) ?: continue
+            val m = hit.second
+            if (!StringRepository.isMachine(m.path) || m.score < 0.85 || m.partial) continue
+            take(t, replacement(active, t, hit, story = true, sure = m.score >= 0.95))
+        }
+
         // 1. Dialogue: whole paragraphs (rows re-joined), then any longer piece left over.
         val logEntries = if (logScreen) blocks.filter { it.whole.lineCount > 1 }.map { it.whole } else emptyList()
         for (p in logEntries + Paragraphs.build(lines) + lines) {
@@ -109,6 +120,7 @@ class ScreenTranslator @Inject constructor(
             val hit = predicted ?: cached(active, norm) ?: continue
             val m = hit.second
             if (!StringRepository.isLinePath(m.path)) continue
+            val centred = zones.centred(p.bounds) && m.path.startsWith("StoryData/") && m.score >= 0.9 && !m.partial
             val rpg = m.path.startsWith("RPGSystem/")
             val accepted = when {
                 // RPG windows sit anywhere on the map: a long line that matches well is enough.
@@ -116,6 +128,8 @@ class ScreenTranslator @Inject constructor(
                 zones.dialogue(p.bounds) ->
                     inScene || (words(p) >= START_WORDS && m.score >= START_SCORE) ||
                         (m.score >= 0.95 && !m.partial)
+                // A line alone in the middle of a black screen (the opening of a Canto chapter).
+                centred -> true
                 // Outside the box (rare full-screen narration): only lines of the running scene.
                 else -> inScene && m.file == lastStory?.file && words(p) >= 5
             }
@@ -323,6 +337,9 @@ class ScreenTranslator @Inject constructor(
             }
             return t.copy(bounds = b)
         }
+
+        /** Centred in the middle of the screen, the way a chapter opens on black. */
+        fun centred(b: Rect) = kotlin.math.abs(fx(b.centerX()) - 0.5f) <= 0.06f && fy(b.centerY()) in 0.25f..0.75f
 
         /** Speaker plate and place caption, hugging the left edge. */
         fun label(b: Rect) = fx(b.left) < 0.14f && fx(b.right) < 0.30f

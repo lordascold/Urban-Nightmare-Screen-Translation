@@ -279,4 +279,43 @@ class ScreenTranslatorTest {
         assertTrue("box line: $texts", texts.any { it.startsWith("Ха! Да это раз плюнуть") })
         assertTrue("plate: $texts", "Хитклиф" in texts)
     }
+    @Test
+    fun cantoOpeningAndSuicideMachine() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val zipFile = File.createTempFile("pack", ".zip")
+        java.util.zip.ZipOutputStream(zipFile.outputStream()).use { out ->
+            out.putNextEntry(java.util.zip.ZipEntry("localize/StoryData/S1003B.json"))
+            out.write("""{"dataList":[{"id":0,"content":"<color=#293b95>Память плещется в жестяном ведре с ярлыком.</color>"}]}""".toByteArray())
+            out.putNextEntry(java.util.zip.ZipEntry("localize/RPGSuicideBoxUI.json"))
+            out.write(
+                """{"dataList":[{"id":"rpg_suicidebox_main_screen_desc_default","content":"Покончить с собой значит признать, что жизнь так и не была понята.\nКаким же способом вы убьёте себя во имя самой жизни?"}]}""".toByteArray(),
+            )
+        }
+        val key = PackKey.of("test", "machine")
+        ZipFile(zipFile).use { strings.storePack(key, it, "localize/") }
+        val dir = Files.createTempDirectory("ds").toFile()
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(dir, "s.preferences_pb") })
+        settings.setActiveLocalizationId(key)
+        val translator = ScreenTranslator(strings, settings)
+        val game = Rect(0, 0, 1280, 576)
+
+        // A chapter opens with one line in the middle of a black screen (screenshot 132570).
+        val opening = translator.translate(listOf(at("Memory sloshes within a tin bucket bearing a label.", 373, 277, 907, 300)), game, now = 1_000)
+        assertTrue("opening: ${opening.map { it.text }}", opening.any { "Память плещется" in it.text })
+
+        // The machine's red screen: the question is one four-row block (screenshot 132569).
+        val machine = translator.translate(
+            listOf(
+                at(
+                    "To end one's own life is to confess that life was never truly understood. By what means, then, will you kill yourself as a dedication to life itself?",
+                    380, 142, 900, 238, lines = 4,
+                ),
+                at("Liquidation (Reset)", 300, 410, 380, 445, lines = 2),
+            ),
+            game, now = 60_000,
+        )
+        assertTrue("machine: ${machine.map { it.text }}", machine.any { it.text.startsWith("Покончить с собой") })
+    }
 }
