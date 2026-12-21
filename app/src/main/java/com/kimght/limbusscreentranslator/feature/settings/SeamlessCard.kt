@@ -49,6 +49,7 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
     var enabled by remember { mutableStateOf(SeamlessTranslationService.isEnabled(context)) }
     LifecycleResumeEffect(Unit) {
         serviceOn = isServiceEnabled(context)
+        enabled = SeamlessTranslationService.isEnabled(context)
         onPauseOrDispose { }
     }
     val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
@@ -56,6 +57,8 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
         while (true) {
             diagnostics = SeamlessTranslationService.diag.summary()
+            // "Play" and the quick-settings tile change it too: the switch must show the real state.
+            enabled = SeamlessTranslationService.isEnabled(context)
             kotlinx.coroutines.delay(1000)
         }
     }

@@ -16,6 +16,9 @@ class LocalizationApi @Inject constructor(
 
     suspend fun getManifest(url: String): ManifestDto = PackParser.parseManifest(getString(url))
 
+    /** The manifest as published, for the on-disk catalog cache. */
+    suspend fun getManifestText(url: String): String = getString(url)
+
     suspend fun getChapters(url: String): ChaptersDto = PackParser.parseChapters(getString(url))
 
     private suspend fun getString(url: String): String = withContext(Dispatchers.IO) {

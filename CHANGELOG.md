@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.16.1
+**EN**
+- The Library opens instantly: each source's catalog is kept on disk and shown right away, then refreshed in the background.
+- A slow or unreachable mirror no longer leaves "Loading…" on screen forever: the first load gives up after 15 seconds.
+- The "Built-in translation" switch in Settings always shows the real state: "Play with translation", the home-screen shortcut and the quick-settings tile turn translation on, and the switch now follows them.
+
+**RU**
+- Библиотека открывается сразу: каталог каждого источника сохраняется на телефоне, показывается мгновенно и обновляется в фоне.
+- Медленное или недоступное зеркало больше не оставляет вечную «Загрузку…»: первая загрузка прерывается через 15 секунд.
+- Переключатель «Перевод прямо в игре» в Настройках всегда показывает реальное состояние: «Играть с переводом», ярлык «Играть» и плитка в шторке включают перевод, и переключатель теперь это отражает.
+
 ## 2.16.0
 **EN**
 - Self-update: the app checks GitHub releases on start and when Settings is opened, downloads the new APK and opens the system installer. New "Check for updates" button in Settings.
