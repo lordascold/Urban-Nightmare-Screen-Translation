@@ -159,4 +159,21 @@ class ScreenTranslatorTest {
         assertEquals("[Удар] Ок", StringRepository.expandKeywords("[OnSucceedAttack] Ок", mapOf("OnSucceedAttack" to "Удар")))
         assertEquals("Урон x", TextStyler.clean("Урон <sprite name=\"Charge\"> x"))
     }
+
+    @Test
+    fun englishReferenceHasCantoTenAndGithubArchiveLayout() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val hits = strings.searchEnglish("A floor bristling with nails entered my vision", 5)
+        assertTrue("canto 10 line not indexed: $hits", hits.any { "S1001B" in it.path })
+
+        val zipFile = File.createTempFile("ghzip", ".zip")
+        java.util.zip.ZipOutputStream(zipFile.outputStream()).use { out ->
+            out.putNextEntry(java.util.zip.ZipEntry("Limbus-Localization-Files-English/"))
+            out.putNextEntry(java.util.zip.ZipEntry("Limbus-Localization-Files-English/StoryData/S1001B.json"))
+            out.write("{}".toByteArray())
+        }
+        ZipFile(zipFile).use { assertEquals("Limbus-Localization-Files-English/", StringRepository.englishPrefix(it)) }
+    }
 }

@@ -48,7 +48,11 @@ class ScreenTranslator @Inject constructor(
     }
     private val labelCache = HashMap<String, Pair<String, LineMatch>?>()
 
-    suspend fun prepare(): Int = strings.ensureEnglish()
+    suspend fun prepare(): Int {
+        // New Cantos come with a newer English dump from GitHub, not with an app update.
+        kotlinx.coroutines.withTimeoutOrNull(120_000) { strings.refreshEnglish() }
+        return strings.ensureEnglish()
+    }
 
     suspend fun activePackReady(): Boolean {
         val id = settings.settings.first().activeLocalizationId ?: return false

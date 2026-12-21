@@ -31,19 +31,100 @@ class StringRepository @Inject constructor(
     private val mutex = Mutex()
     private val prefs by lazy { context.getSharedPreferences("seamless_strings", Context.MODE_PRIVATE) }
 
-    /** Imports the English strings once per app version. Returns the number of strings. */
+    private val downloadedEnglish get() = File(context.filesDir, "en_ref.zip")
+    private val refreshMutex = Mutex()
+
+    /**
+     * Opens the English reference: the copy downloaded from GitHub when there is one (new Cantos arrive
+     * without an app update), otherwise the bundled asset. Returns the zip file, its JSON prefix and
+     * whether the file is a temporary copy to delete.
+     */
+    private fun openEnglish(): Triple<File, String, Boolean> {
+        val dl = downloadedEnglish
+        if (dl.isFile && prefs.getString(KEY_EN_SHA, null) != null) {
+            val prefix = runCatching { ZipFile(dl).use { englishPrefix(it) } }.getOrNull()
+            if (prefix != null) return Triple(dl, prefix, false)
+        }
+        val tmp = File(context.cacheDir, "copy_${System.nanoTime()}_$ASSET")
+        context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        return Triple(tmp, "EN/", true)
+    }
+
+    /**
+     * Checks GitHub for a newer English dump (the same reference the RU packs are built from) and
+     * downloads it. At most once per [CHECK_INTERVAL_MS] unless [force]. Returns true if it changed.
+     */
+    suspend fun refreshEnglish(force: Boolean = false): Boolean = refreshMutex.withLock {
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            if (!force && now - prefs.getLong(KEY_EN_CHECKED, 0) < CHECK_INTERVAL_MS) return@withContext false
+            runCatching {
+                val sha = httpText(LATEST_COMMIT_URL, "application/vnd.github.sha").trim()
+                require(sha.length in 40..64 && sha.all { it.isLetterOrDigit() })
+                prefs.edit().putLong(KEY_EN_CHECKED, now).apply()
+                if (sha == prefs.getString(KEY_EN_SHA, null) && downloadedEnglish.isFile) return@runCatching false
+                val tmp = File(context.cacheDir, "en_ref_download.zip")
+                download(ARCHIVE_URL, tmp)
+                val ok = runCatching {
+                    ZipFile(tmp).use { zip ->
+                        val prefix = englishPrefix(zip) ?: return@use false
+                        zip.entries().asSequence().count { it.name.startsWith(prefix + "StoryData/") } > 300
+                    }
+                }.getOrDefault(false)
+                if (!ok) {
+                    tmp.delete(); return@runCatching false
+                }
+                mutex.withLock {
+                    downloadedEnglish.delete()
+                    check(tmp.renameTo(downloadedEnglish))
+                    prefs.edit().putString(KEY_EN_SHA, sha).apply()
+                }
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun httpText(url: String, accept: String): String {
+        val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 15_000; readTimeout = 15_000
+            setRequestProperty("Accept", accept)
+            setRequestProperty("User-Agent", "UrbanNightmare")
+        }
+        try {
+            check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+            return c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    private fun download(url: String, out: File) {
+        val c = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 15_000; readTimeout = 60_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "UrbanNightmare")
+        }
+        try {
+            check(c.responseCode == 200) { "HTTP ${c.responseCode}" }
+            c.inputStream.use { input -> out.outputStream().use { input.copyTo(it) } }
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Imports the English strings once per app version and English dump. Returns the number of strings. */
     suspend fun ensureEnglish(): Int = mutex.withLock {
         withContext(Dispatchers.IO) {
-            val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-            if (prefs.getLong(KEY_EN_VERSION, -1) == version && dao.enCount() > 0) return@withContext dao.enCount()
+            val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+            val version = "$appVersion:${prefs.getString(KEY_EN_SHA, null) ?: "asset"}"
+            if (prefs.getString(KEY_EN_SOURCE, null) == version && dao.enCount() > 0) return@withContext dao.enCount()
             dao.clearEn()
             labelCache = null
-            val tmp = File(context.cacheDir, ASSET)
-            context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            ZipFile(tmp).use { zip ->
+            val (file, prefix, temporary) = openEnglish()
+            ZipFile(file).use { zip ->
                 // [Keyword] tokens are shown by the game as their names ("[OnSucceedAttack]" -> "[On Hit]").
                 val keywords = HashMap<String, String>()
-                forEachJson(zip, "EN/") { file, json ->
+                forEachJson(zip, prefix) { file, json ->
                     if (file.startsWith("BattleKeywords")) {
                         for ((path, text) in JsonFlattener.flatten(file, json)) {
                             keywordId(path)?.let { keywords.putIfAbsent(it, text) }
@@ -51,7 +132,7 @@ class StringRepository @Inject constructor(
                     }
                 }
                 val batch = ArrayList<EnStringEntity>(4096)
-                forEachJson(zip, "EN/") { file, json ->
+                forEachJson(zip, prefix) { file, json ->
                     if (!isStory(file) && !file.startsWith(UI_FILE)) return@forEachJson
                     for ((path, raw) in JsonFlattener.flatten(file, json)) {
                         if (file.startsWith(UI_FILE) && !isNotePath(path)) continue
@@ -74,8 +155,8 @@ class StringRepository @Inject constructor(
                 }
                 if (batch.isNotEmpty()) dao.insertEn(batch)
             }
-            tmp.delete()
-            prefs.edit().putLong(KEY_EN_VERSION, version).apply()
+            if (temporary) file.delete()
+            prefs.edit().putString(KEY_EN_SOURCE, version).apply()
             dao.enCount()
         }
     }
@@ -113,11 +194,11 @@ class StringRepository @Inject constructor(
     /** Number of lines of every multi-line English note string, by path. */
     private fun englishNoteLineCounts(): Map<String, Int> {
         val out = HashMap<String, Int>()
-        val tmp = File(context.cacheDir, "notes_$ASSET")
+        var opened: Triple<File, String, Boolean>? = null
         runCatching {
-            context.assets.open(ASSET).use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            ZipFile(tmp).use { zip ->
-                forEachJson(zip, "EN/") { file, json ->
+            val (file, prefix, _) = openEnglish().also { opened = it }
+            ZipFile(file).use { zip ->
+                forEachJson(zip, prefix) { file, json ->
                     if (!isNote(file) && !file.startsWith(UI_FILE)) return@forEachJson
                     for ((path, text) in JsonFlattener.flatten(file, json)) {
                         if ('\n' in text && isNotePath(path)) out[path] = text.split('\n').size
@@ -125,7 +206,7 @@ class StringRepository @Inject constructor(
                 }
             }
         }
-        tmp.delete()
+        opened?.let { (file, _, temporary) -> if (temporary) file.delete() }
         return out
     }
 
@@ -248,6 +329,24 @@ class StringRepository @Inject constructor(
             if ('[' !in text) text else TOKEN.replace(text) { m -> keywords[m.groupValues[1]]?.let { "[$it]" } ?: m.value }
 
         const val ASSET = "en_all.zip"
-        private const val KEY_EN_VERSION = "en_version"
+        private const val KEY_EN_SOURCE = "en_source"
+        private const val KEY_EN_SHA = "en_ref_sha"
+        private const val KEY_EN_CHECKED = "en_ref_checked"
+        private const val CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000
+
+        /** English game text, kept current by the RuMTL authors' reference repository. */
+        private const val LATEST_COMMIT_URL =
+            "https://api.github.com/repos/x1bViolet/Limbus-Localization-Files/commits/English"
+        private const val ARCHIVE_URL =
+            "https://codeload.github.com/x1bViolet/Limbus-Localization-Files/zip/refs/heads/English"
+
+        /** "Repo-English/" for a GitHub archive, "" for a flat zip: whatever sits before StoryData/. */
+        fun englishPrefix(zip: ZipFile): String? {
+            for (e in zip.entries()) {
+                val i = e.name.indexOf("StoryData/")
+                if (i >= 0 && (i == 0 || e.name[i - 1] == '/')) return e.name.substring(0, i)
+            }
+            return null
+        }
     }
 }
