@@ -205,7 +205,7 @@ class MainActivity : ComponentActivity() {
                 Toast.makeText(this@MainActivity, res.getString(R.string.seamless_pack_reinstall), Toast.LENGTH_LONG).show()
                 return@launch
             }
-            com.kimght.limbusscreentranslator.seamless.SeamlessTranslationService.setEnabled(this@MainActivity, true)
+            com.kimght.limbusscreentranslator.seamless.SeamlessTranslationService.startSession(this@MainActivity)
             val game = packageManager.getLaunchIntentForPackage(
                 com.kimght.limbusscreentranslator.seamless.SeamlessTranslationService.GAME_PACKAGE,
             )

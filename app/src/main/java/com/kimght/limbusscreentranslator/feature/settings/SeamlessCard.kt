@@ -47,6 +47,7 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var serviceOn by remember { mutableStateOf(isServiceEnabled(context)) }
     var enabled by remember { mutableStateOf(SeamlessTranslationService.isEnabled(context)) }
+    var launcherOnly by remember { mutableStateOf(SeamlessTranslationService.isLauncherOnly(context)) }
     LifecycleResumeEffect(Unit) {
         serviceOn = isServiceEnabled(context)
         enabled = SeamlessTranslationService.isEnabled(context)
@@ -87,6 +88,21 @@ fun SeamlessCard(modifier: Modifier = Modifier) {
             }
         }
         Text(text = stringResource(R.string.seamless_description), color = Limbus300, fontSize = 13.sp)
+        if (supported) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = stringResource(R.string.seamless_launcher_only),
+                    color = Limbus100,
+                    fontSize = 14.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                GoldSwitch(checked = launcherOnly, onCheckedChange = {
+                    launcherOnly = it
+                    SeamlessTranslationService.setLauncherOnly(context, it)
+                })
+            }
+            Text(text = stringResource(R.string.seamless_launcher_only_hint), color = Limbus500, fontSize = 12.sp)
+        }
         val status = when {
             !supported -> R.string.seamless_status_unsupported
             serviceOn && SeamlessTranslationService.status == SeamlessTranslationService.Status.PREPARING ->

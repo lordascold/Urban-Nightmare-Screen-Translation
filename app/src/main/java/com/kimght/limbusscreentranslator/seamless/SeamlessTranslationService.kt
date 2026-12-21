@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
@@ -64,6 +65,14 @@ class SeamlessTranslationService : AccessibilityService() {
     private var failedCaptures = 0
     private var prevThumb: IntArray? = null
 
+    /** When the game left the foreground (0 while it is in front). */
+    @Volatile
+    private var awaySince = 0L
+
+    /** A launcher-only session ends once the game has been away for long. */
+    private fun sessionExpired(): Boolean =
+        awaySince != 0L && SystemClock.elapsedRealtime() - awaySince > SESSION_AWAY_MS && isLauncherOnly(this)
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         running = true
@@ -81,6 +90,8 @@ class SeamlessTranslationService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg.startsWith("com.android.systemui")) return
+        if (pkg == GAME_PACKAGE) awaySince = 0L
+        else if (foregroundPackage == GAME_PACKAGE) awaySince = SystemClock.elapsedRealtime()
         foregroundPackage = pkg
         diag.foreground = pkg.substringAfterLast('.')
         if (pkg != GAME_PACKAGE) {
@@ -126,7 +137,8 @@ class SeamlessTranslationService : AccessibilityService() {
     @RequiresApi(Build.VERSION_CODES.R)
     private suspend fun loop() {
         while (scope.isActive) {
-            if (!isEnabled(this)) {
+            if (sessionExpired()) endSession(this)
+            if (!isActive(this)) {
                 canvas?.clear()
                 shown = emptyList()
                 delay(1000)
@@ -199,6 +211,16 @@ class SeamlessTranslationService : AccessibilityService() {
             val heights = lines.map { it.lineHeight }.sorted()
             val lh = if (heights.isEmpty()) (box.height() / frame.sy).roundToInt() else heights[heights.size / 2]
             OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, lines.size.coerceAtLeast(1)), lines)
+        }
+        // The game's start-up warning: it was started again. If not from the launcher just now,
+        // a launcher-only session is over.
+        if (isLauncherOnly(this) && blocks.any { STARTUP_MARK in it.whole.text.uppercase() } &&
+            System.currentTimeMillis() - sessionStartedAt(this) > SESSION_START_GRACE_MS
+        ) {
+            endSession(this)
+            canvas?.clear()
+            shown = emptyList()
+            return
         }
         val replacements = withContext(Dispatchers.Default) { translator.translate(blocks, gameArea(frame)) }
         diag.blocks = blocks.size
@@ -454,6 +476,11 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val SCENE_CHANGE_DIFF = 28
         private const val PREFS = "seamless"
         private const val KEY_ENABLED = "enabled"
+        private const val KEY_LAUNCHER_ONLY = "launcher_only"
+        private const val KEY_SESSION_AT = "session_at"
+        private const val SESSION_AWAY_MS = 3 * 60_000L
+        private const val SESSION_START_GRACE_MS = 120_000L
+        private const val STARTUP_MARK = "TRIGGER WARNING"
 
         @Volatile
         var running: Boolean = false
@@ -471,5 +498,34 @@ class SeamlessTranslationService : AccessibilityService() {
         fun setEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
         }
+
+        /** Translate only in a game started from this app (its "Play" button, shortcut or tile). */
+        fun isLauncherOnly(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LAUNCHER_ONLY, true)
+
+        fun setLauncherOnly(context: Context, value: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LAUNCHER_ONLY, value).apply()
+        }
+
+        private fun sessionStartedAt(context: Context): Long =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SESSION_AT, 0L)
+
+        /** The game is being started from this app: translate it. */
+        fun startSession(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_ENABLED, true)
+                .putLong(KEY_SESSION_AT, System.currentTimeMillis())
+                .apply()
+        }
+
+        fun endSession(context: Context) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_SESSION_AT, 0L).apply()
+        }
+
+        private fun inSession(context: Context): Boolean = sessionStartedAt(context) != 0L
+
+        /** Whether the translation is drawn now: the switch is on and, in launcher-only mode, a session runs. */
+        fun isActive(context: Context): Boolean =
+            isEnabled(context) && (!isLauncherOnly(context) || inSession(context))
     }
 }

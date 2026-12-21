@@ -22,14 +22,16 @@ class OverlayTileService : TileService() {
             openApp()
             return
         }
-        SeamlessTranslationService.setEnabled(this, !SeamlessTranslationService.isEnabled(this))
+        // On: translate the game that is running now, however it was started. Off: pause.
+        if (SeamlessTranslationService.isActive(this)) SeamlessTranslationService.setEnabled(this, false)
+        else SeamlessTranslationService.startSession(this)
         refresh()
     }
 
     private fun refresh() {
         qsTile?.apply {
             state = if (SeamlessSetup.isServiceEnabled(this@OverlayTileService) &&
-                SeamlessTranslationService.isEnabled(this@OverlayTileService)
+                SeamlessTranslationService.isActive(this@OverlayTileService)
             ) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()
         }

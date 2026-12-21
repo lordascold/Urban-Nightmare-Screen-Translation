@@ -15,7 +15,7 @@ class QuickLaunchActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val game = packageManager.getLaunchIntentForPackage(GAME_PACKAGE)
         if (game != null && SeamlessSetup.isServiceEnabled(this)) {
-            SeamlessTranslationService.setEnabled(this, true)
+            SeamlessTranslationService.startSession(this)
             startActivity(game.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } else {
             startActivity(Intent(this, MainActivity::class.java))

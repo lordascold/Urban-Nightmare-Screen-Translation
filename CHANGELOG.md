@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.17.0
+**EN**
+- New setting "Only when started from Urban Nightmare" (on by default): the translation works only in a game started with "Play with translation", the home-screen shortcut or the quick-settings tile. A game opened from the home screen stays in English.
+- The session ends when the game is started again (its start-up warning is seen) or has been in the background for 3 minutes.
+- The quick-settings tile turns the translation on for the game that is already running.
+
+**RU**
+- Новая настройка «Только при запуске через Urban Nightmare» (включена по умолчанию): перевод работает только в игре, запущенной кнопкой «Играть с переводом», ярлыком «Играть» или плиткой в шторке. Игра, открытая с рабочего стола, остаётся на английском.
+- Сеанс заканчивается, когда игра запускается заново (виден её стартовый экран-предупреждение) или 3 минуты находится в фоне.
+- Плитка в шторке включает перевод для уже запущенной игры.
+
 ## 2.16.1
 **EN**
 - The Library opens instantly: each source's catalog is kept on disk and shown right away, then refreshed in the background.

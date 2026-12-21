@@ -123,6 +123,8 @@
     <string name="seamless_section">Встроенный перевод</string>
     <string name="seamless_title">Перевод прямо в игре</string>
     <string name="seamless_description">Распознаёт сюжетный текст на экране (Канто, Интервалло, истории Личностей: реплики, имена, места) и перерисовывает его на месте переводом из активного пака, в цветах игры. Меню и бой не трогает. Сама игра не изменяется.</string>
+    <string name="seamless_launcher_only">Только при запуске через Urban Nightmare</string>
+    <string name="seamless_launcher_only_hint">Переводить только игру, запущенную кнопкой «Играть с переводом», ярлыком или плиткой. Игра, открытая с рабочего стола, остаётся на английском. Сеанс заканчивается при перезапуске игры или если она 3 минуты в фоне.</string>
     <string name="seamless_status_on">● Служба включена</string>
     <string name="seamless_status_off">○ Служба выключена: включите «Встроенный перевод Limbus» в Спец. возможностях</string>
     <string name="seamless_status_unsupported">Нужен Android 11 или новее</string>
