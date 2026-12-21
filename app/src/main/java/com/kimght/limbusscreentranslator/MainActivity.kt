@@ -67,7 +67,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        checkForUpdate()
         lifecycleScope.launch {
             settings.settings.collect { currentLanguage = it.uiLanguage }
         }
@@ -118,6 +117,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // Every return to the app looks for a new release (at most once in a few minutes).
+        checkForUpdate()
         // Back from "Install unknown apps": carry on with the update the user asked for.
         val release = pendingUpdate
         if (release != null && packageManager.canRequestPackageInstalls()) {
@@ -129,6 +130,8 @@ class MainActivity : ComponentActivity() {
     private var updateCheckRunning = false
 
     /** [manual]: from Settings — always asks GitHub and says so when the app is up to date. */
+    private var offeredUpdate: String? = null
+
     fun checkForUpdate(manual: Boolean = false, force: Boolean = manual) {
         if (updateCheckRunning) return
         updateCheckRunning = true
@@ -141,10 +144,17 @@ class MainActivity : ComponentActivity() {
                 updateCheckRunning = false
             }
             if (release == null) {
-                if (manual) Toast.makeText(this@MainActivity, res.getString(R.string.update_none, current), Toast.LENGTH_SHORT).show()
+                if (manual) {
+                    val error = com.kimght.limbusscreentranslator.update.AppUpdater.lastError
+                    val text = if (error != null) res.getString(R.string.update_check_failed, error) else res.getString(R.string.update_none, current)
+                    Toast.makeText(this@MainActivity, text, Toast.LENGTH_LONG).show()
+                }
                 return@launch
             }
             if (isFinishing) return@launch
+            // Offered once per launch of the app; "Check for updates" always shows it.
+            if (!manual && offeredUpdate == release.version) return@launch
+            offeredUpdate = release.version
             android.app.AlertDialog.Builder(this@MainActivity)
                 .setTitle(res.getString(R.string.update_title, release.version))
                 .setMessage(release.notes.take(600).ifBlank { res.getString(R.string.update_message) })

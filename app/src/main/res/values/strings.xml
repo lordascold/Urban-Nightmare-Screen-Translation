@@ -149,5 +149,6 @@
     <string name="update_allow_install">Allow installing apps from Urban Nightmare, then come back.</string>
     <string name="update_section">Updates</string>
     <string name="update_check">CHECK FOR UPDATES (v%1$s)</string>
+    <string name="update_check_failed">Could not check for updates: %1$s</string>
     <string name="update_none">You have the latest version (%1$s).</string>
 </resources>

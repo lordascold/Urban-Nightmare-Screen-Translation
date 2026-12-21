@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.18.1
+**EN**
+- Update check is no longer held back for an hour: the app looks for a new release every time it is opened or returned to (at most once in 5 minutes), so a fresh release is offered right away.
+- If the GitHub API refuses (it allows 60 calls an hour per address, shared by many phones on a mobile network), the app reads the release page instead. Before, such a refusal looked like "You have the latest version".
+- "Check for updates" now says when the check failed and why.
+
+**RU**
+- Проверка обновлений больше не ждёт час: приложение ищет новый релиз при каждом открытии или возврате в него (не чаще раза в 5 минут), поэтому свежий релиз предлагается сразу.
+- Если GitHub API отказывает (он даёт 60 запросов в час на адрес, а в мобильной сети один адрес делят многие телефоны), приложение читает страницу релиза. Раньше такой отказ выглядел как «У вас последняя версия».
+- «Проверить обновления» теперь сообщает, если проверка не удалась, и почему.
+
 ## 2.18.0
 **EN**
 - Story lines appear during camera shakes, flashes and other scene animations: in a story scene only the dialogue box is watched for movement, so the translation no longer waits for the animation to end.

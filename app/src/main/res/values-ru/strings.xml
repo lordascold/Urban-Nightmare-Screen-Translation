@@ -149,5 +149,6 @@
     <string name="update_allow_install">Разрешите установку приложений для Urban Nightmare и вернитесь назад.</string>
     <string name="update_section">Обновления</string>
     <string name="update_check">ПРОВЕРИТЬ ОБНОВЛЕНИЯ (v%1$s)</string>
+    <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
     <string name="update_none">У вас последняя версия (%1$s).</string>
 </resources>

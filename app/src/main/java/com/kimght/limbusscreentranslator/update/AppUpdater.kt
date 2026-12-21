@@ -23,28 +23,56 @@ import java.net.URL
 object AppUpdater {
     private const val LATEST =
         "https://api.github.com/repos/lordascold/Urban-Nightmare-Screen-Translation/releases/latest"
+    private const val REPO_PAGE = "https://github.com/lordascold/Urban-Nightmare-Screen-Translation"
     private const val PREFS = "app_updater"
     private const val KEY_CHECKED = "checked"
     private const val KEY_SKIPPED = "skipped"
-    private const val CHECK_INTERVAL_MS = 60L * 60 * 1000
+    private const val CHECK_INTERVAL_MS = 5L * 60 * 1000
 
     data class Release(val version: String, val apkUrl: String, val notes: String)
+
+    /** Why the last check could not tell (network, GitHub limits), or null if it could. */
+    @Volatile
+    var lastError: String? = null
+        private set
 
     /** A newer release than [current], or null. Rate-limited unless [force]. */
     suspend fun check(context: Context, current: String, force: Boolean = false, showSkipped: Boolean = force): Release? = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (!force && now - prefs.getLong(KEY_CHECKED, 0) < CHECK_INTERVAL_MS) return@withContext null
-        runCatching {
-            val json = Json.parseToJsonElement(get(LATEST)).jsonObject
-            prefs.edit().putLong(KEY_CHECKED, now).apply()
-            val version = json["tag_name"]!!.jsonPrimitive.content.removePrefix("v").trim()
-            if (!isNewer(version, current)) return@runCatching null
-            if (!showSkipped && prefs.getString(KEY_SKIPPED, null) == version) return@runCatching null
-            val apk = json["assets"]!!.jsonArray.map { it.jsonObject }
-                .firstOrNull { it.str("name").endsWith(".apk", ignoreCase = true) } ?: return@runCatching null
-            Release(version, apk.str("browser_download_url"), json.str("body"))
-        }.getOrNull()
+        // The GitHub API allows 60 calls an hour per address, which a mobile network shares among
+        // many phones: when it refuses, read the release page instead (not limited).
+        val latest = runCatching { fromApi() }.recoverCatching { fromReleasePage() }
+        lastError = latest.exceptionOrNull()?.let { it.message ?: it.toString() }
+        val release = latest.getOrNull() ?: return@withContext null
+        prefs.edit().putLong(KEY_CHECKED, now).apply()
+        if (!isNewer(release.version, current)) return@withContext null
+        if (!showSkipped && prefs.getString(KEY_SKIPPED, null) == release.version) return@withContext null
+        release
+    }
+
+    private fun fromApi(): Release {
+        val json = Json.parseToJsonElement(get(LATEST)).jsonObject
+        val version = json["tag_name"]!!.jsonPrimitive.content.removePrefix("v").trim()
+        val apk = json["assets"]!!.jsonArray.map { it.jsonObject }
+            .firstOrNull { it.str("name").endsWith(".apk", ignoreCase = true) }
+            ?: error("release $version has no APK")
+        return Release(version, apk.str("browser_download_url"), json.str("body"))
+    }
+
+    /** github.com/.../releases/latest redirects to .../releases/tag/vX.Y.Z; the APK name is fixed. */
+    private fun fromReleasePage(): Release {
+        val c = open("$REPO_PAGE/releases/latest", 15_000).apply { instanceFollowRedirects = false }
+        val location = try {
+            c.responseCode
+            c.getHeaderField("Location") ?: error("HTTP ${c.responseCode}")
+        } finally {
+            c.disconnect()
+        }
+        val tag = location.substringAfter("/releases/tag/", "").substringBefore('?').ifEmpty { error("no release") }
+        val version = tag.removePrefix("v").trim()
+        return Release(version, "$REPO_PAGE/releases/download/$tag/UrbanNightmare-$version.apk", "")
     }
 
     fun skip(context: Context, version: String) {
@@ -111,7 +139,8 @@ object AppUpdater {
         return false
     }
 
-    private fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.content ?: ""
+    private fun JsonObject.str(key: String) =
+        (this[key] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
 
     private fun open(url: String, readTimeout: Int) = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 15_000
