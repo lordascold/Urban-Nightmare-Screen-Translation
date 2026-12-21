@@ -84,12 +84,16 @@ object FrameTools {
     private const val SIG_W = 8
     private const val SIG_H = 3
 
-    /** Share of 10x10 thumbnail cells whose mean luminance moved noticeably (scrolling, cuts). */
-    fun changedShare(a: IntArray?, b: IntArray): Float {
+    /**
+     * Share of 10x10 thumbnail cells whose mean luminance moved noticeably (scrolling, cuts),
+     * counting only cell rows from [fromTop] (a fraction of the frame height) down.
+     */
+    fun changedShare(a: IntArray?, b: IntArray, fromTop: Float = 0f): Float {
         if (a == null || a.size != b.size) return 0f
         var changed = 0
         var total = 0
-        for (cy in 0 until THUMB_H / CELL) for (cx in 0 until THUMB_W / CELL) {
+        val firstRow = (fromTop * (THUMB_H / CELL)).toInt().coerceIn(0, THUMB_H / CELL - 1)
+        for (cy in firstRow until THUMB_H / CELL) for (cx in 0 until THUMB_W / CELL) {
             var d = 0
             for (y in cy * CELL until (cy + 1) * CELL) for (x in cx * CELL until (cx + 1) * CELL) {
                 val i = y * THUMB_W + x

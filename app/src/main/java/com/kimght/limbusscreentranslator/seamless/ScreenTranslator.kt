@@ -53,6 +53,13 @@ class ScreenTranslator @Inject constructor(
     }
     private val labelCache = HashMap<String, Pair<String, LineMatch>?>()
 
+    /**
+     * A visual-novel scene (not the RPG map) was seen recently: its text sits in the dialogue
+     * box, which camera shakes and flashes of the scene behind it do not move.
+     */
+    fun storyScene(now: Long = System.currentTimeMillis()): Boolean =
+        now - storySeenAt <= SCENE_MS && lastStory?.path?.startsWith("RPGSystem/") != true
+
     suspend fun prepare(): Int {
         // New Cantos come with a newer English dump from GitHub, not with an app update.
         kotlinx.coroutines.withTimeoutOrNull(120_000) { strings.refreshEnglish() }

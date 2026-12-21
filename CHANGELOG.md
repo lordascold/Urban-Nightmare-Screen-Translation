@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.18.0
+**EN**
+- Story lines appear during camera shakes, flashes and other scene animations: in a story scene only the dialogue box is watched for movement, so the translation no longer waits for the animation to end.
+
+**RU**
+- Реплики появляются во время тряски камеры, вспышек и других анимаций сцены: в сюжете движение отслеживается только в окне диалога, и перевод больше не ждёт окончания анимации.
+
 ## 2.17.0
 **EN**
 - New setting "Only when started from Urban Nightmare" (on by default): the translation works only in a game started with "Play with translation", the home-screen shortcut or the quick-settings tile. A game opened from the home screen stays in English.

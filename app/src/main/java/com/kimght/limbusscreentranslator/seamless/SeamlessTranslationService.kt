@@ -177,7 +177,13 @@ class SeamlessTranslationService : AccessibilityService() {
         val thumb = withContext(Dispatchers.Default) { FrameTools.thumbnail(frame.bitmap) }
         // Scrolling or a screen transition: anything drawn now would land in the wrong place.
         // Take the translation down and read the screen again once it holds still.
-        val moving = FrameTools.changedShare(prevThumb, thumb) > MOTION_SHARE
+        // In a story scene only the dialogue box matters: a camera shake or flash behind it must
+        // not hold the translation back until the animation ends.
+        val moving = if (translator.storyScene()) {
+            FrameTools.changedShare(prevThumb, thumb, fromTop = DIALOGUE_TOP) > DIALOGUE_MOTION_SHARE
+        } else {
+            FrameTools.changedShare(prevThumb, thumb) > MOTION_SHARE
+        }
         prevThumb = thumb
         if (moving) {
             canvas?.clear()
@@ -472,6 +478,8 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val INTERVAL_MS = 300L
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
+        private const val DIALOGUE_TOP = 0.6f
+        private const val DIALOGUE_MOTION_SHARE = 0.45f
         private const val MAX_MISSES = 3
         private const val SCENE_CHANGE_DIFF = 28
         private const val PREFS = "seamless"
