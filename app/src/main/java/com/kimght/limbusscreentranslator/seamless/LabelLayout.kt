@@ -83,6 +83,24 @@ object LabelLayout {
             val lh = dialogueLineHeight ?: source.lineHeight
             // A whole page (Dante's Notes) keeps to its area and steps the size down instead.
             val page = note || source.lineCount >= 4
+            // One short line (an RPG speech bubble, a short reply): the Russian is usually longer,
+            // so widen the box to keep it on one line rather than stacking narrow rows.
+            var centered = centered
+            if (!page && source.lineCount == 1) {
+                val need = ceil(paint(lh * DIALOGUE_GLYPH, true).measureText(text, 0, text.length)).toInt() + 2 * padX
+                val maxW = max(box.width() * 2, screen.width() / 3)
+                if (need > box.width()) {
+                    val extra = min(need, maxW) - box.width()
+                    // Bubbles over the map (upper half) are centred on their frame.
+                    if (box.centerY() < screen.centerY()) {
+                        box.inset(-extra / 2, 0); centered = true
+                    } else {
+                        box.right += extra
+                    }
+                    if (box.left < screen.left) box.offset(screen.left - box.left, 0)
+                    if (box.right > screen.right) box.offset(screen.right - box.right, 0)
+                }
+            }
             val steps = if (page) floatArrayOf(1f, 0.92f, 0.85f, 0.78f) else floatArrayOf(1f, 0.88f)
             for (drop in steps.indices) {
                 val tier = baseTier

@@ -242,4 +242,41 @@ class ScreenTranslatorTest {
         assertTrue("rpg line: $texts", texts.any { it.startsWith("Данте. Мне ведомо") })
         assertTrue("speaker: $texts", "И Сан" in texts)
     }
+
+    @Test
+    fun rpgFloorBoxAndBubble() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val key = PackKey.of("test", "rpg2")
+        val sample = File(javaClass.classLoader!!.getResource("seamless/ru_rpg.zip").toURI())
+        ZipFile(sample).use { strings.storePack(key, it, "localize/") }
+        val dir = Files.createTempDirectory("ds").toFile()
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(dir, "s.preferences_pb") })
+        settings.setActiveLocalizationId(key)
+        val translator = ScreenTranslator(strings, settings)
+        val game = Rect(0, 0, 1040, 480)
+
+        // Speech bubble over the map (frame of video 132501, t=4 s).
+        val bubble = translator.translate(listOf(at("Intuition... reinforced by reason...", 750, 285, 860, 299)), game, now = 1_000)
+        assertTrue("bubble: ${bubble.map { it.text }}", bubble.any { "Интуиция" in it.text })
+
+        // Bottom box: portrait, name plate, two-row line.
+        val box = translator.translate(
+            listOf(
+                at("Heathcliff", 280, 293, 340, 305),
+                OcrBlock(
+                    OcrText("Hah! That's child's play, lass! Lookee, it ain't no trouble reaching my elbo—", Rect(242, 330, 740, 368), 18, 2),
+                    listOf(
+                        OcrText("Hah! That's child's play, lass! Lookee, it ain't no trouble reaching my", Rect(242, 330, 740, 348), 18, 1),
+                        OcrText("elbo—", Rect(242, 350, 280, 368), 18, 1),
+                    ),
+                ),
+            ),
+            game, now = 3_000,
+        )
+        val texts = box.map { it.text }
+        assertTrue("box line: $texts", texts.any { it.startsWith("Ха! Да это раз плюнуть") })
+        assertTrue("plate: $texts", "Хитклиф" in texts)
+    }
 }
