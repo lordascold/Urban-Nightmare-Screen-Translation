@@ -1,121 +1,61 @@
 <div align="center">
-  <a href="https://github.com/kimght/LimbusScreenTranslator">
-    <img src="docs/assets/logo_full.webp" width="160" height="160" alt="Limbus Screen Translator logo" />
-  </a>
+  <img src="docs/assets/urban_nightmare_icon.jpg" width="160" height="160" alt="Urban Nightmare" />
 
-<sub>**English** · [Русский](docs/readme/ru.md)</sub>
+# Urban Nightmare
 
-# Limbus Screen Translator
+**Русский перевод сюжета _Limbus Company_ на Android — прямо поверх текста игры.**
 
-**Community translations, directly over _Limbus Company_.**
-
-A movable Android overlay for reading localization packs while you play.
-
-[![Latest release](https://img.shields.io/github/v/release/kimght/LimbusScreenTranslator?style=flat-square&label=Latest&labelColor=%23352b24&color=%23c88719)](../../releases/latest)
-[![Total downloads](https://img.shields.io/github/downloads/kimght/LimbusScreenTranslator/total?style=flat-square&label=Downloads&labelColor=%23352b24&color=%23c88719)](../../releases)
-[![Android 9+](https://img.shields.io/badge/Android-9%2B-c88719?style=flat-square&labelColor=%23352b24)](#installation)
-
-**[Download the latest APK](../../releases/latest)** · [Installation](#installation) · [Usage](#usage)
+[Скачать APK](../../releases/latest) · [Установка](#установка) · [Что переводится](#что-переводится)
 </div>
 
-<p align="center">
-  <img src="docs/assets/story.webp" width="900" alt="Translated dialogue displayed over Limbus Company" />
-</p>
+Urban Nightmare читает экран игры и рисует русский текст поверх английского: в том же месте, тем же цветом и почти тем же размером. Получается похоже на встроенный перевод. Файлы игры не изменяются, root и модифицированный клиент не нужны.
 
-## At a glance
+## Что переводится
 
-- **Community localization packs** — browse translations and install the one you want.
-- **Shared localization catalog** — use the same community localizations available in the desktop [Limbus Localization Manager](https://github.com/kimght/LimbusLocalizationManager).
-- **Separate from the game** — translations are displayed on top of *Limbus Company*; the app does not modify its files.
+- **Сюжет:** Канто, Интервалло и истории Личностей. Переводятся реплики, повествование, имена говорящих, их титулы и названия мест.
+- **РПГ-часть Канто 10:** нижнее окно диалога и реплики-пузыри над картой.
+- **«Заметки Данте»:** список тем и страницы заметок.
+- **Журнал (Log)** сюжетных реплик.
 
-## Installation
+Не переводятся главное меню, бой, навыки, предметы, экраны событий и строки с числами.
 
-Limbus Screen Translator requires **Android 9 or newer**.
+## Как это работает
 
-1. Download the APK from the [latest release](../../releases/latest).
-2. Open the downloaded file and allow installation from this source if Android asks.
-3. Install and open **Limbus Screen Translator**.
+1. Служба спец. возможностей (Android 11+) делает снимок окна игры. Снимки не покидают телефон.
+2. ML Kit распознаёт английский текст прямо на устройстве.
+3. Строка сопоставляется с английским текстом игры, и по её месту в файлах локализации находится русская строка из установленного пака.
+4. Английский текст закрывается заплаткой под цвет фона, а поверх рисуется перевод.
 
-> [!WARNING]
-> **Google Play Protect may warn about an APK installed outside Google Play.** Only continue if you downloaded it from this repository and trust the file. Expand **More details**, then choose **Install anyway**. The wording may differ between devices.
+Новые главы не требуют обновления приложения:
+- английский справочник раз в 6 часов сам обновляется с GitHub;
+- новая версия активного пака перевода ставится автоматически.
 
-> [!IMPORTANT]
-> Android may apply **Restricted Settings** to sideloaded apps, preventing you from enabling **Display over other apps**. If the permission is unavailable, open **Settings → Apps → Limbus Screen Translator → More → Allow restricted settings**, then try again. See [Google's Restricted Settings guide](https://support.google.com/android/answer/12623953) for details.
+## Установка
 
-## Usage
+1. Скачайте `UrbanNightmare-<версия>.apk` из [релизов](../../releases/latest) и установите. Если Play Protect предупредит, нажмите «Подробнее», затем «Всё равно установить».
+2. Откройте **Urban Nightmare**, перейдите в **Библиотеку**, выберите русский пак, нажмите **Установить**, затем **Сделать активным**.
+3. Нажмите **«Играть с переводом»**. При первом запуске приложение попросит включить службу **Urban Nightmare** в разделе «Спец. возможности».
+   - Если переключатель серый, откройте «Настройки Android», затем «Приложения», **Urban Nightmare**, меню «⋮» и «Разрешить ограниченные настройки».
+4. Снова нажмите «Играть с переводом», и запустится игра. При первом запуске справочник готовится около минуты.
 
-### 1. Choose a localization
+Требования: Android 11 или новее, arm64. Лучше всего работает на Android 14 и новее: на 11–13 перевод на мгновение мигает, когда экран перечитывается.
 
-Open **Library**, select a source, then choose the localization pack you want to use.
+## Сборка
 
-> [!TIP]
-> Some sources may be unavailable in certain countries. If a source cannot be reached, choose another one from the source selector in **Library**. You can add or remove sources under **Settings → Localization sources**. All sources provide the same localization packs.
+Нужны JDK 21 и Android SDK (platform 36.1, build-tools 36.1.0).
 
-### 2. Install the pack
+```bash
+./gradlew assembleDebug testDebugUnitTest
+# релиз: подпись берётся из переменных окружения
+KEYSTORE_FILE=... KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... ./gradlew assembleRelease
+```
 
-Tap **Install** on the pack details screen. After the download finishes, tap **Set active**.
+Код перевода лежит в `app/src/main/java/com/kimght/limbusscreentranslator/seamless/`. Английский справочник собирается скриптом `scripts/build_en_reference.py`.
 
-### 3. Start the overlay
+## Авторы и лицензии
 
-Tap **Open overlay**, grant notification permission when requested, and enable **Display over other apps**. Launch *Limbus Company* when the overlay controls appear.
-
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <strong>01 · Choose</strong><br /><br />
-      <img src="docs/assets/library.webp" width="100%" alt="Localization library with available community packs" />
-    </td>
-    <td align="center" width="33%">
-      <strong>02 · Install</strong><br /><br />
-      <img src="docs/assets/localization.webp" width="100%" alt="Localization details with the Install button" />
-    </td>
-    <td align="center" width="33%">
-      <strong>03 · Play</strong><br /><br />
-      <img src="docs/assets/installed.webp" width="100%" alt="Active localization with the Open overlay button" />
-    </td>
-  </tr>
-</table>
-
-### Overlay controls
-
-- Drag the overlay header to place it where it does not cover important game UI; resize the window as needed.
-- Open the chapter selector and choose the episode that matches the scene you are playing; use the quick navigation to select the next or previous episode.
-- Swipe to move to the next or previous dialogue line, or tap to advance to the next line.
-- Minimize the overlay during gameplay.
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/assets/chapters.webp" width="100%" alt="Chapter and episode selector displayed over the game" /><br />
-      <sub><strong>Match the chapter and episode</strong></sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/assets/resize.webp" width="100%" alt="Overlay resize controls displayed over the game" /><br />
-      <sub><strong>Move, resize, or minimize the overlay</strong></sub>
-    </td>
-  </tr>
-</table>
-
-## Contributors
-
-<a href="https://github.com/kimght/LimbusScreenTranslator/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=kimght/LimbusScreenTranslator" alt="Project contributors" />
-</a>
-
-## License
-
-Distributed under the terms in [LICENSE](LICENSE).
-
----
-
-## Limbus RU: built-in translation mode (fork)
-
-This fork adds **Settings → Built-in translation**: an accessibility service that recognises the
-dialogue on screen with on-device OCR (ML Kit, offline), finds the line in the English script and
-paints the active pack's translation over the game's own text box, in colours sampled from the game.
-
-- Android 14+: only the game's window is captured, so taps go straight to the game.
-- Android 11–13: tap the translation to advance (the tap is replayed to the game).
-- English reference script: `EN/StoryData` from
-  [LocalizeLimbusCompany](https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany)
-  (CC BY-NC-SA 4.0), packed by `scripts/build_en_reference.py` into `app/src/main/assets/en_story.zip`.
+- Основа: [kimght/LimbusScreenTranslator](https://github.com/kimght/LimbusScreenTranslator), лицензия GPL-3.0. Это производная работа, она распространяется по той же лицензии GPL-3.0 (см. [LICENSE](LICENSE)). Оригинальный README лежит в [docs/readme/upstream_en.md](docs/readme/upstream_en.md).
+- Переводы не входят в приложение. Они скачиваются из паков сообщества через каталог Limbus Localization Manager. Пак по умолчанию: [kimght/LimbusCompanyRuMTL](https://github.com/kimght/LimbusCompanyRuMTL), лицензия CC BY-NC-SA 4.0. Права на переводы принадлежат их авторам.
+- Английский справочник: [x1bViolet/Limbus-Localization-Files](https://github.com/x1bViolet/Limbus-Localization-Files), ветка English. Он используется только для того, чтобы узнать строку на экране, и игроку не показывается.
+- *Limbus Company* и её тексты принадлежат © Project Moon. Это неофициальный фанатский проект, никак не связанный с Project Moon.
+- Распознавание текста: Google ML Kit.
