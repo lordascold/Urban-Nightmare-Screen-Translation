@@ -61,3 +61,7 @@ The in-place translation lives in `app/src/main/java/com/kimght/limbusscreentran
 - English reference: [x1bViolet/Limbus-Localization-Files](https://github.com/x1bViolet/Limbus-Localization-Files), branch English. It is only used to recognise the line on screen and is never shown to the player.
 - *Limbus Company* and its text are © Project Moon. This is an unofficial fan project, not affiliated with Project Moon.
 - Text recognition: Google ML Kit.
+
+---
+
+<sub>Made with some help from an AI (Claude by Anthropic).</sub>

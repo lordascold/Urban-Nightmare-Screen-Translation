@@ -63,3 +63,7 @@ KEYSTORE_FILE=... KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... ./gradlew
 - 英文参考文本：[x1bViolet/Limbus-Localization-Files](https://github.com/x1bViolet/Limbus-Localization-Files) 的 English 分支，仅用于识别屏幕上的文本，不会显示给玩家。
 - 《Limbus Company》及其文本版权归 © Project Moon 所有。本项目为非官方粉丝作品，与 Project Moon 无关。
 - 文字识别：Google ML Kit。
+
+---
+
+<sub>本项目在 AI（Anthropic 的 Claude）的部分协助下完成。</sub>

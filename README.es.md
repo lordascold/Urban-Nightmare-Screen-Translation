@@ -63,3 +63,7 @@ La traducción en pantalla está en `app/src/main/java/com/kimght/limbusscreentr
 - Referencia en inglés: [x1bViolet/Limbus-Localization-Files](https://github.com/x1bViolet/Limbus-Localization-Files), rama English. Solo sirve para reconocer la línea en pantalla y nunca se muestra al jugador.
 - *Limbus Company* y sus textos son © Project Moon. Es un proyecto de fans no oficial, sin relación con Project Moon.
 - Reconocimiento de texto: Google ML Kit.
+
+---
+
+<sub>Hecho con algo de ayuda de una IA (Claude de Anthropic).</sub>

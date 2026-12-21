@@ -61,3 +61,7 @@ KEYSTORE_FILE=... KEYSTORE_PASSWORD=... KEY_ALIAS=... KEY_PASSWORD=... ./gradlew
 - Английский справочник: [x1bViolet/Limbus-Localization-Files](https://github.com/x1bViolet/Limbus-Localization-Files), ветка English. Он используется только для того, чтобы узнать строку на экране, и игроку не показывается.
 - *Limbus Company* и её тексты принадлежат © Project Moon. Это неофициальный фанатский проект, никак не связанный с Project Moon.
 - Распознавание текста: Google ML Kit.
+
+---
+
+<sub>Сделано с некоторой помощью нейросети (Claude от Anthropic).</sub>
