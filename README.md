@@ -5,7 +5,7 @@
 
 **_Limbus Company_ story translations on Android, drawn right over the game's own text.**
 
-<sub>**English** · [Русский](README.ru.md)</sub>
+<sub>**English** · [Русский](README.ru.md) · [Español](README.es.md) · [简体中文](README.zh-CN.md)</sub>
 
 [Download the APK](../../releases/latest) · [Installation](#installation) · [What gets translated](#what-gets-translated)
 </div>

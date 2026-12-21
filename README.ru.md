@@ -5,7 +5,7 @@
 
 **Перевод сюжета _Limbus Company_ на Android прямо поверх текста игры.**
 
-<sub>[English](README.md) · **Русский**</sub>
+<sub>[English](README.md) · **Русский** · [Español](README.es.md) · [简体中文](README.zh-CN.md)</sub>
 
 [Скачать APK](../../releases/latest) · [Установка](#установка) · [Что переводится](#что-переводится)
 </div>
