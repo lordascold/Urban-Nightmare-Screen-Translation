@@ -18,9 +18,13 @@ class App : Application() {
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
+    @Inject
+    lateinit var strings: com.kimght.limbusscreentranslator.seamless.StringRepository
+
     override fun onCreate() {
         super.onCreate()
         com.kimght.limbusscreentranslator.ui.theme.AppTheme.load(this)
         applicationScope.launch { sourceRepository.seedDefaultsIfEmpty() }
+        applicationScope.launch { strings.refreshEnglish() }
     }
 }

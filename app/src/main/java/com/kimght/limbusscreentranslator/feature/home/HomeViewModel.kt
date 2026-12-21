@@ -107,8 +107,18 @@ class HomeViewModel @Inject constructor(
                     val chaptersUrl = catalog.chaptersUrl?.takeIf { it.isNotBlank() } ?: return@forEach
                     viewModelScope.launch { chapterSync.sync(sourceName, chaptersUrl) }
                 }
+                autoUpdateActive()
             }
         }
+    }
+
+    /** A newer version of the active pack is installed on its own: translations follow the repository. */
+    private suspend fun autoUpdateActive() {
+        val activeId = settings.settings.first().activeLocalizationId ?: return
+        val pack = localizationRepository.installedPacks.first().firstOrNull { it.key == activeId } ?: return
+        val offer = catalogs.value[pack.sourceName]?.get(pack.id) ?: return
+        if (!hasUpdate(pack.version, offer.version) || localizationRepository.isInstalling(pack.key)) return
+        runCatching { localizationRepository.install(offer, pack.sourceName, chapterUrls.value[pack.sourceName]) }
     }
 
     fun updateActive(onDone: () -> Unit) {

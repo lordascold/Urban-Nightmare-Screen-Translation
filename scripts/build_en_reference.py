@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Packs the English scenario text used by the seamless (built-in) translation mode.
 
-Source: EN/ of https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany
-(CC BY-NC-SA 4.0, (c) Localize Limbus Company). The game's own English text is used only
+Source: branch English of https://github.com/x1bViolet/Limbus-Localization-Files (the
+reference the RU packs are built from; kept current with game updates). The app also downloads
+this branch at runtime, so new Cantos arrive without an app update. The game's own English text is used only
 to recognise which line is on screen; it is never shown to the player.
 
 Usage: build_en_reference.py <path-to-EN> <output.zip>
