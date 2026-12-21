@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        checkForUpdate()
         lifecycleScope.launch {
             settings.settings.collect { currentLanguage = it.uiLanguage }
         }
@@ -113,6 +114,78 @@ class MainActivity : ComponentActivity() {
     }
 
     /** Built-in translation: make sure the service is on and the pack is imported, then start the game. */
+    private var pendingUpdate: com.kimght.limbusscreentranslator.update.AppUpdater.Release? = null
+
+    override fun onResume() {
+        super.onResume()
+        // Back from "Install unknown apps": carry on with the update the user asked for.
+        val release = pendingUpdate
+        if (release != null && packageManager.canRequestPackageInstalls()) {
+            pendingUpdate = null
+            downloadUpdate(release)
+        }
+    }
+
+    private var updateCheckRunning = false
+
+    /** [manual]: from Settings — always asks GitHub and says so when the app is up to date. */
+    fun checkForUpdate(manual: Boolean = false, force: Boolean = manual) {
+        if (updateCheckRunning) return
+        updateCheckRunning = true
+        lifecycleScope.launch {
+            val res = localizedTo(currentLanguage)
+            val current = packageManager.getPackageInfo(packageName, 0).versionName ?: "0"
+            val release = try {
+                com.kimght.limbusscreentranslator.update.AppUpdater.check(this@MainActivity, current, force = force, showSkipped = manual)
+            } finally {
+                updateCheckRunning = false
+            }
+            if (release == null) {
+                if (manual) Toast.makeText(this@MainActivity, res.getString(R.string.update_none, current), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            if (isFinishing) return@launch
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle(res.getString(R.string.update_title, release.version))
+                .setMessage(release.notes.take(600).ifBlank { res.getString(R.string.update_message) })
+                .setPositiveButton(res.getString(R.string.update_install)) { _, _ ->
+                    if (com.kimght.limbusscreentranslator.update.AppUpdater.ensureInstallAllowed(this@MainActivity)) {
+                        downloadUpdate(release)
+                    } else {
+                        pendingUpdate = release
+                        Toast.makeText(this@MainActivity, res.getString(R.string.update_allow_install), Toast.LENGTH_LONG).show()
+                    }
+                }
+                .setNeutralButton(res.getString(R.string.update_skip)) { _, _ ->
+                    com.kimght.limbusscreentranslator.update.AppUpdater.skip(this@MainActivity, release.version)
+                }
+                .setNegativeButton(res.getString(R.string.update_later), null)
+                .show()
+        }
+    }
+
+    private fun downloadUpdate(release: com.kimght.limbusscreentranslator.update.AppUpdater.Release) {
+        val res = localizedTo(currentLanguage)
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle(res.getString(R.string.update_title, release.version))
+            .setMessage(res.getString(R.string.update_downloading, 0))
+            .setCancelable(false)
+            .show()
+        lifecycleScope.launch {
+            val apk = runCatching {
+                com.kimght.limbusscreentranslator.update.AppUpdater.download(this@MainActivity, release) { p ->
+                    runOnUiThread { dialog.setMessage(res.getString(R.string.update_downloading, p)) }
+                }
+            }.getOrNull()
+            dialog.dismiss()
+            if (apk == null) {
+                Toast.makeText(this@MainActivity, res.getString(R.string.update_failed), Toast.LENGTH_LONG).show()
+            } else {
+                com.kimght.limbusscreentranslator.update.AppUpdater.install(this@MainActivity, apk)
+            }
+        }
+    }
+
     private fun launchTranslatedGame() {
         val res = localizedTo(currentLanguage)
         if (!com.kimght.limbusscreentranslator.seamless.SeamlessSetup.isServiceEnabled(this)) {

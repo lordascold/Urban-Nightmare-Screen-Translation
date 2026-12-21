@@ -112,6 +112,11 @@ private fun SettingsContent(
 
 
         Spacer(Modifier.size(20.dp))
+        SectionLabel(stringResource(R.string.update_section))
+        Spacer(Modifier.size(10.dp))
+        UpdateCheck()
+
+        Spacer(Modifier.size(20.dp))
         SectionLabel(stringResource(R.string.settings_theme))
         Spacer(Modifier.size(10.dp))
         ThemeChoice()
@@ -252,6 +257,33 @@ private fun OpacityCard(percent: Int, opacity: Float, onOpacity: (Int) -> Unit) 
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun UpdateCheck() {
+    val activity = androidx.compose.ui.platform.LocalContext.current as? com.kimght.limbusscreentranslator.MainActivity
+    // Opening Settings looks for a new version right away; the button asks again.
+    androidx.compose.runtime.LaunchedEffect(Unit) { activity?.checkForUpdate(manual = false, force = true) }
+    val version = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
+        runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: ""
+    }
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(3.dp))
+            .border(1.dp, Limbus500, RoundedCornerShape(3.dp))
+            .clickableEnabled(true) { activity?.checkForUpdate(manual = true) }
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.update_check, version),
+            color = Limbus300,
+            fontFamily = MonoFontFamily,
+            fontSize = 12.sp,
+            letterSpacing = 1.0.sp,
+        )
+    }
+}
+
 @Composable
 private fun ThemeChoice() {
     val context = androidx.compose.ui.platform.LocalContext.current

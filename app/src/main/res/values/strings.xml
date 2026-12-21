@@ -137,4 +137,15 @@
     <string name="seamless_game_missing">Limbus Company is not installed</string>
     <string name="seamless_status_preparing">● Preparing English text (first run, under a minute)…</string>
     <string name="seamless_diagnostics">Diagnostics (after a minute in the game, send a screenshot of this block if nothing is translated):</string>
+    <string name="update_title">Update %1$s available</string>
+    <string name="update_message">A new version of Urban Nightmare is out.</string>
+    <string name="update_install">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_failed">Could not download the update. Try again later.</string>
+    <string name="update_allow_install">Allow installing apps from Urban Nightmare, then come back.</string>
+    <string name="update_section">Updates</string>
+    <string name="update_check">CHECK FOR UPDATES (v%1$s)</string>
+    <string name="update_none">You have the latest version (%1$s).</string>
 </resources>
