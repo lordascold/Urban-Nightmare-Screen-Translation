@@ -106,7 +106,15 @@ class DetailViewModel @Inject constructor(
         val catalog = runCatching { localizationRepository.fetchCatalog(source.url) }.getOrNull()
         val match = catalog?.localizations?.firstOrNull { it.id == localizationId }
         chaptersUrl = catalog?.chaptersUrl
-        if (match == null) loadFailed.value = true else localization.value = match
+        if (match == null) {
+            loadFailed.value = true
+            return
+        }
+        localization.value = match
+        // The catalog's copy of the description can be old: show the repository's README when there is one.
+        com.kimght.limbusscreentranslator.data.network.GithubReadme.fetch(match)?.let { fresh ->
+            localization.value = match.copy(description = fresh)
+        }
     }
 
     fun install() {
