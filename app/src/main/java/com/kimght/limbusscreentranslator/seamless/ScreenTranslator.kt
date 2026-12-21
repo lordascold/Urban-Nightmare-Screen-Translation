@@ -21,6 +21,11 @@ data class Replacement(
     val storyLine: Boolean = false,
     /** Dante's Notes text: left-aligned like the notebook, never centred. */
     val note: Boolean = false,
+    /**
+     * Matched for certain (the scene's next line, or an exact match). A line that is not is shown
+     * only once two readings in a row agree: animations (shakes, flashes) garble single frames.
+     */
+    val sure: Boolean = true,
 )
 
 /**
@@ -93,8 +98,8 @@ class ScreenTranslator @Inject constructor(
             val norm = TextNormalizer.normalize(p.text)
             if (BLOCKED.any { it in norm }) continue
             val inScene = now - storySeenAt <= SCENE_MS
-            val hit = (if (inScene && zones.dialogue(p.bounds)) predict(active, norm) else null)
-                ?: cached(active, norm) ?: continue
+            val predicted = if (inScene && zones.dialogue(p.bounds)) predict(active, norm) else null
+            val hit = predicted ?: cached(active, norm) ?: continue
             val m = hit.second
             if (!StringRepository.isLinePath(m.path)) continue
             val rpg = m.path.startsWith("RPGSystem/")
@@ -110,7 +115,7 @@ class ScreenTranslator @Inject constructor(
             if (!accepted) continue
             if (!m.partial || lastStory?.file != m.file) lastStory = m
             storySeenAt = now
-            take(p, replacement(active, zones.widen(p, m.partial), hit, story = true))
+            take(p, replacement(active, zones.widen(p, m.partial), hit, story = true, sure = predicted != null || (m.score >= 0.95 && !m.partial)))
         }
 
         // A scene can open with a short line ("<Is everyone okay?>"): accept it without a running
@@ -126,7 +131,8 @@ class ScreenTranslator @Inject constructor(
             val norm = TextNormalizer.normalize(l.text)
             if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
             val inScene = now - storySeenAt <= SCENE_MS
-            val hit = (if (inScene && !logScreen) predict(active, norm) else null) ?: shortLine(active, norm) ?: continue
+            val predicted = if (inScene && !logScreen) predict(active, norm) else null
+            val hit = predicted ?: shortLine(active, norm) ?: continue
             if (!inScene || logScreen) {
                 val m = hit.second
                 if (m.partial || m.score < 0.97 || words(l) < 2 || norm.length < 8) continue
@@ -135,7 +141,7 @@ class ScreenTranslator @Inject constructor(
                     storySeenAt = now
                 }
             }
-            take(l, replacement(active, zones.widen(l, hit.second.partial), hit, story = true))
+            take(l, replacement(active, zones.widen(l, hit.second.partial), hit, story = true, sure = predicted != null || hit.second.score >= 0.97))
         }
         if (now - storySeenAt > SCENE_MS || logScreen) return dialogue
 
@@ -325,9 +331,10 @@ class ScreenTranslator @Inject constructor(
         piece: OcrText,
         hit: Pair<String, LineMatch>,
         story: Boolean = false,
+        sure: Boolean = true,
     ): Replacement {
         val text = StringRepository.expandKeywords(hit.first, strings.keywords(active))
-        return Replacement(piece, text, hit.second.partial, story)
+        return Replacement(piece, text, hit.second.partial, story, sure = sure)
     }
 
     private suspend fun cached(active: String, norm: String): Pair<String, LineMatch>? {

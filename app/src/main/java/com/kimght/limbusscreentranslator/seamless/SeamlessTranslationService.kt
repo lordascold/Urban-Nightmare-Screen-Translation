@@ -215,21 +215,43 @@ class SeamlessTranslationService : AccessibilityService() {
         }
         lastNorm = norm
 
+        // A new story line that was not matched for certain must read the same twice in a row
+        // before it replaces anything: a shake or flash garbles one frame, not two.
+        val shownTexts = shown.map { it.text }.toSet()
+        val unconfirmed = replacements.filter { it.storyLine && !it.note && !it.sure && it.text !in shownTexts }
+        val pendingNow = unconfirmed.joinToString("|") { it.text }
+        val accepted = if (unconfirmed.isEmpty() || pendingNow == pendingKey) replacements else replacements - unconfirmed.toSet()
+        if (unconfirmed.isNotEmpty() && pendingNow != pendingKey) {
+            pendingKey = pendingNow
+            lastThumb = null
+        } else {
+            pendingKey = null
+        }
+
         val labels = withContext(Dispatchers.Default) {
             // One size for all dialogue on screen: the median of the dialogue blocks, snapped.
-            val dialogueLh = replacements.filter { it.storyLine && !it.note }
+            val dialogueLh = accepted.filter { it.storyLine && !it.note }
                 .map { it.source.lineHeight }
                 .sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
             newPlans.clear()
             // Dialogue first; a name or caption that would cover an already placed label is dropped.
             val placed = ArrayList<Shown>()
-            for (r in replacements) {
+            for (r in accepted) {
                 val l = paint(r, frame, dialogueLh)
                 if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) continue
                 // Short labels (names, topic titles) sit in lists that scroll on their own; story
                 // and note text is followed by the whole-screen motion check instead.
                 val watched = !r.storyLine || r.note
-                placed += Shown(l, r.source.bounds, if (watched) signature(r.source.bounds, frame) else null)
+                val sig = signature(r.source.bounds, frame)
+                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, r.storyLine && !r.note, sig, 0)
+            }
+            // A reading that missed a line still on screen (animation over the text, OCR hiccup):
+            // keep its translation while the game's text under it is unchanged, a few times at most.
+            for (old in shown) {
+                if (!old.story || old.misses >= MAX_MISSES) continue
+                if (placed.any { overlaps(it.label.plan.bounds, old.label.plan.bounds) }) continue
+                if (FrameTools.signatureDiff(old.keepSig, signature(old.source, frame)) > 14) continue
+                placed += Shown(old.label, old.source, old.sig, old.text, true, old.keepSig, old.misses + 1)
             }
             lastPlans.clear(); lastPlans.putAll(newPlans)
             placed
@@ -245,13 +267,23 @@ class SeamlessTranslationService : AccessibilityService() {
                 if (ready.size < labels.size) lastThumb = null
             }
         }
-        labels.filter { it !in ready }.forEach { it.label.patch.recycle() }
+        labels.filter { it !in ready && shown.none { s -> s.label === it.label } }.forEach { it.label.patch.recycle() }
         shown = ready
         canvas?.show(ready.map { it.label })
     }
 
     /** A label on screen, with a fingerprint of the game text under it (null: not watched). */
-    private class Shown(val label: PaintedLabel, val source: Rect, val sig: IntArray?)
+    private class Shown(
+        val label: PaintedLabel,
+        val source: Rect,
+        val sig: IntArray?,
+        val text: String = "",
+        val story: Boolean = false,
+        val keepSig: IntArray = IntArray(0),
+        val misses: Int = 0,
+    )
+
+    private var pendingKey: String? = null
 
     @Volatile private var shown: List<Shown> = emptyList()
 
@@ -418,6 +450,7 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val INTERVAL_MS = 300L
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
+        private const val MAX_MISSES = 3
         private const val SCENE_CHANGE_DIFF = 28
         private const val PREFS = "seamless"
         private const val KEY_ENABLED = "enabled"
