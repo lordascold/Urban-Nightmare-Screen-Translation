@@ -73,6 +73,10 @@ class ScreenTranslator @Inject constructor(
         val zones = Zones(area)
         val lines = blocks.flatMap { b -> b.lines.ifEmpty { listOf(b.whole) } }
         notes(active, lines, area, now)?.let { return it }
+        // The story log (scrollable list of past lines): entries sit anywhere on screen, names
+        // under portraits are tiny and stay as they are.
+        val logScreen = lines.any { TextNormalizer.normalize(it.text) == "log" && it.bounds.top < area.top + area.height() / 5 } &&
+            lines.any { TextNormalizer.normalize(it.text) == "confirm" }
         val dialogue = ArrayList<Replacement>()
         val used = HashSet<OcrText>()
         fun take(p: OcrText, r: Replacement) {
@@ -82,7 +86,8 @@ class ScreenTranslator @Inject constructor(
         }
 
         // 1. Dialogue: whole paragraphs (rows re-joined), then any longer piece left over.
-        for (p in Paragraphs.build(lines) + lines) {
+        val logEntries = if (logScreen) blocks.filter { it.whole.lineCount > 1 }.map { it.whole } else emptyList()
+        for (p in logEntries + Paragraphs.build(lines) + lines) {
             if (p in used || words(p) < 4 || zones.label(p.bounds)) continue
             if (lines.any { it in used && Rect.intersects(it.bounds, p.bounds) }) continue
             val norm = TextNormalizer.normalize(p.text)
@@ -105,26 +110,44 @@ class ScreenTranslator @Inject constructor(
             take(p, replacement(active, zones.widen(p, m.partial), hit, story = true))
         }
 
-        if (now - storySeenAt > SCENE_MS) return dialogue
+        // A scene can open with a short line ("<Is everyone okay?>"): accept it without a running
+        // scene only when it is a whole story line, exactly, with a speaker plate beside it.
+        val plateShown = lines.any { zones.label(it.bounds) && zones.lower(it.bounds) }
+        if (now - storySeenAt > SCENE_MS && !plateShown && !logScreen) return dialogue
 
         // 2. Short pieces in the dialogue box: the typewriter's first words, or a short line.
         for (l in Paragraphs.build(lines.filter { it !in used }) + lines) {
-            if (l in used || !zones.dialogue(l.bounds) || words(l) >= 4) continue
+            if (l in used || words(l) >= 4) continue
+            if (!zones.dialogue(l.bounds) && !logScreen) continue
             val norm = TextNormalizer.normalize(l.text)
             if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
-            val hit = predict(active, norm) ?: shortLine(active, norm) ?: continue
+            val inScene = now - storySeenAt <= SCENE_MS
+            val hit = (if (inScene && !logScreen) predict(active, norm) else null) ?: shortLine(active, norm) ?: continue
+            if (!inScene || logScreen) {
+                val m = hit.second
+                if (m.partial || m.score < 0.97 || words(l) < 2 || norm.length < 8) continue
+                if (!inScene) {
+                    lastStory = m
+                    storySeenAt = now
+                }
+            }
             take(l, replacement(active, zones.widen(l, hit.second.partial), hit, story = true))
         }
+        if (now - storySeenAt > SCENE_MS || logScreen) return dialogue
 
         // 3. Speaker plate, its title, and the place caption (left edge): names and places only.
         val labels = ArrayList<Replacement>()
-        val labelPieces = blocks.filter { it.whole.lineCount > 1 }.map { it.whole } + lines
+        // Two-row captions and titles ("N Corp., Suicide Vending / Machine Entrance") are one
+        // string: a row alone would match some other place, so rows of a stack go together.
+        val stacks = Paragraphs.stacks(lines.filter { zones.label(it.bounds) })
+        val stacked = stacks.flatMap { it.second }.toSet()
+        val labelPieces = blocks.filter { it.whole.lineCount > 1 }.map { it.whole } + stacks.map { it.first } + lines
         for (l in labelPieces) {
-            if (l in used || !zones.label(l.bounds) || words(l) > 6) continue
+            if (l in used || !zones.label(l.bounds) || words(l) > 8) continue
             if (labels.any { Rect.intersects(it.source.bounds, l.bounds) }) continue
             val norm = TextNormalizer.normalize(l.text)
             if (norm.length < 2 || norm.none { it in 'a'..'z' }) continue
-            val hit = label(active, norm) ?: continue
+            val hit = label(active, norm, exactOnly = l in stacked) ?: continue
             labels += replacement(active, l, hit)
             used += l
         }
@@ -269,6 +292,9 @@ class ScreenTranslator @Inject constructor(
 
         /** Speaker plate and place caption, hugging the left edge. */
         fun label(b: Rect) = fx(b.left) < 0.14f && fx(b.right) < 0.30f
+
+        /** Lower half: where the speaker plate sits (the place caption is at the top). */
+        fun lower(b: Rect) = fy(b.top) >= 0.50f
     }
 
     private fun words(t: OcrText) = TextNormalizer.normalize(t.text).split(' ').count { it.isNotEmpty() }
@@ -325,9 +351,10 @@ class ScreenTranslator @Inject constructor(
      * search for a short common word like "Me" would drown in dialogue lines). Exact first, then
      * the closest one: names drawn in decorative fonts come out of OCR slightly wrong.
      */
-    private suspend fun label(active: String, norm: String): Pair<String, LineMatch>? {
-        if (labelCache.containsKey(norm)) return labelCache[norm]
+    private suspend fun label(active: String, norm: String, exactOnly: Boolean = false): Pair<String, LineMatch>? {
         val table = strings.labels()
+        if (exactOnly) return translateLabel(active, table[norm].orEmpty(), 1.0)
+        if (labelCache.containsKey(norm)) return labelCache[norm]
         val hit = translateLabel(active, table[norm].orEmpty(), 1.0) ?: run {
             if (norm.length < 4) return@run null
             table.keys.asSequence()
@@ -338,6 +365,12 @@ class ScreenTranslator @Inject constructor(
                 .take(5)
                 .toList()
                 .firstNotNullOfOrNull { (k, sim) -> translateLabel(active, table.getValue(k), sim) }
+        } ?: run {
+            // A caption partly hidden behind the frame's lamp: the read words end (or start) a
+            // known caption. Only for three words or more, and only when one caption fits.
+            if (norm.count { it == ' ' } < 2) return@run null
+            val fits = table.keys.filter { it.endsWith(" $norm") || it.startsWith("$norm ") }
+            fits.singleOrNull()?.let { translateLabel(active, table.getValue(it), 0.9) }
         }
         labelCache[norm] = hit
         return hit

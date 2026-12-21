@@ -48,6 +48,25 @@ object Paragraphs {
         return gap > -lh * 0.5f && gap < lh * 0.9f && similarSize(a, b) && aligned
     }
 
+    /**
+     * Rows of the same size stacked tightly (a caption or title wrapped onto two rows): each stack
+     * of two or more rows as one piece, with its rows.
+     */
+    fun stacks(lines: List<OcrText>): List<Pair<OcrText, List<OcrText>>> {
+        val groups = ArrayList<MutableList<OcrText>>()
+        for (l in lines.sortedBy { it.bounds.top }) {
+            val g = groups.lastOrNull { g ->
+                val a = g.last()
+                val lh = max(a.lineHeight, l.lineHeight)
+                val gap = l.bounds.top - a.bounds.bottom
+                gap > -lh * 0.4f && gap < lh * 0.6f && similarSize(a, l) &&
+                    l.bounds.left < a.bounds.right && l.bounds.right > a.bounds.left
+            }
+            if (g != null) g += l else groups += mutableListOf(l)
+        }
+        return groups.filter { it.size >= 2 }.map { join(it) to it.toList() }
+    }
+
     private fun similarSize(a: OcrText, b: OcrText): Boolean {
         val r = a.lineHeight.toFloat() / max(1, b.lineHeight)
         return r in 0.7f..1.43f
