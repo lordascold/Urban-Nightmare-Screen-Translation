@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.22.1
+**EN**
+- The status notification also shows when the translation cannot work, with the reason and what to do: no active translation pack, Android refusing screenshots of the game (4 in a row), text recognition failing (3 in a row). When the service is turned off (by the user or the system), a notification says so instead of disappearing silently.
+
+**RU**
+- Уведомление о состоянии показывает и ошибки — с причиной и что делать: не выбран пак перевода, Android не даёт снимать экран игры (4 раза подряд), не работает распознавание текста (3 раза подряд). Если службу выключили (вы или система), уведомление сообщает об этом, а не пропадает молча.
+
 ## 2.22.0
 **EN**
 - A quiet notification shows whether the translation works right now: "translating" (a translation is on screen), "working" (watching the game, nothing to translate on this screen: menus, battle), "paused", "waiting" (start the game from Urban Nightmare), "the game is not on screen" or "getting ready". Its button pauses or turns the translation on, like the Quick Settings tile. On Android 13+ the app asks once for permission to show notifications; the notification can be hidden in the system's notification settings ("Translation status").

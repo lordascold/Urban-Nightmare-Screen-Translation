@@ -169,4 +169,10 @@
     <string name="status_lite_suffix"> Лёгкий режим.</string>
     <string name="status_action_pause">Пауза</string>
     <string name="status_action_on">Включить</string>
+    <string name="status_error">Urban Nightmare: не работает</string>
+    <string name="status_no_pack_text">Пак перевода не установлен или не выбран. Приложение → Библиотека → установите пак и сделайте его активным.</string>
+    <string name="status_capture_text">Android не даёт снимать экран игры. Перезапустите игру; если повторяется — выключите и включите службу в Спец. возможностях.</string>
+    <string name="status_ocr_text">Распознавание текста не работает. Перезагрузите телефон; если повторяется — переустановите приложение.</string>
+    <string name="status_stopped">Urban Nightmare: служба выключена</string>
+    <string name="status_stopped_text">Служба перевода выключена (вами или системой). Откройте приложение, чтобы включить её снова.</string>
 </resources>

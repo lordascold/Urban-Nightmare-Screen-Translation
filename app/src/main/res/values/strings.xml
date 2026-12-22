@@ -169,4 +169,10 @@
     <string name="status_lite_suffix"> Lite mode.</string>
     <string name="status_action_pause">Pause</string>
     <string name="status_action_on">Turn on</string>
+    <string name="status_error">Urban Nightmare: not working</string>
+    <string name="status_no_pack_text">No translation pack is installed or active. Open the app → Library → install a pack and make it active.</string>
+    <string name="status_capture_text">Android refuses screenshots of the game. Restart the game; if it repeats, turn the service off and on in Accessibility.</string>
+    <string name="status_ocr_text">Text recognition fails. Restart the phone; if it repeats, reinstall the app.</string>
+    <string name="status_stopped">Urban Nightmare: service off</string>
+    <string name="status_stopped_text">The translation service was turned off (by you or by the system). Open the app to turn it on again.</string>
 </resources>

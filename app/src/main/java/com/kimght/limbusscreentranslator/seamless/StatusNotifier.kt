@@ -17,7 +17,7 @@ import com.kimght.limbusscreentranslator.R
  * resumes, like the Quick Settings tile.
  */
 class StatusNotifier(private val context: Context) {
-    enum class State { PREPARING, TRANSLATING, NOTHING_HERE, PAUSED, WAITING_LAUNCH, NO_GAME }
+    enum class State { PREPARING, TRANSLATING, NOTHING_HERE, PAUSED, WAITING_LAUNCH, NO_GAME, NO_PACK, CAPTURE_FAILS, OCR_FAILS }
 
     private var last: Pair<State, Boolean>? = null
 
@@ -48,6 +48,9 @@ class StatusNotifier(private val context: Context) {
             State.PAUSED -> R.string.status_paused to R.string.status_paused_text
             State.WAITING_LAUNCH -> R.string.status_waiting to R.string.status_waiting_text
             State.NO_GAME -> R.string.status_no_game to R.string.status_no_game_text
+            State.NO_PACK -> R.string.status_error to R.string.status_no_pack_text
+            State.CAPTURE_FAILS -> R.string.status_error to R.string.status_capture_text
+            State.OCR_FAILS -> R.string.status_error to R.string.status_ocr_text
         }
         val body = context.getString(text) + if (lite) context.getString(R.string.status_lite_suffix) else ""
         val paused = state == State.PAUSED || state == State.WAITING_LAUNCH
@@ -62,6 +65,29 @@ class StatusNotifier(private val context: Context) {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        runCatching { nm.notify(NOTIFICATION_ID, n) }
+    }
+
+    /** The service is off: a plain notification (can be swiped away) that says so. */
+    fun stopped() {
+        last = null
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val open = PendingIntent.getActivity(
+            context, 0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val body = context.getString(R.string.status_stopped_text)
+        val n = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(context.getString(R.string.status_stopped))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .build()
         runCatching { nm.notify(NOTIFICATION_ID, n) }

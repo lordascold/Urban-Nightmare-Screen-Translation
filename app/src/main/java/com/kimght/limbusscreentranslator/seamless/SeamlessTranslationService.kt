@@ -65,6 +65,10 @@ class SeamlessTranslationService : AccessibilityService() {
     private var failedCaptures = 0
     private var prevThumb: IntArray? = null
     private val notifier by lazy { StatusNotifier(this) }
+    private var ocrFailures = 0
+    /** Checked now and then (it reads the database), not every round. */
+    @Volatile private var packMissing = false
+    private var packCheckedAt = 0L
 
     /** What the notification says: from the service's own state, once per round. */
     private fun updateNotification() {
@@ -72,7 +76,10 @@ class SeamlessTranslationService : AccessibilityService() {
             !isEnabled(this) -> StatusNotifier.State.PAUSED
             !isActive(this) -> StatusNotifier.State.WAITING_LAUNCH
             status == Status.PREPARING -> StatusNotifier.State.PREPARING
+            packMissing -> StatusNotifier.State.NO_PACK
             foregroundPackage != GAME_PACKAGE -> StatusNotifier.State.NO_GAME
+            failedCaptures >= 4 -> StatusNotifier.State.CAPTURE_FAILS
+            ocrFailures >= 3 -> StatusNotifier.State.OCR_FAILS
             shown.isNotEmpty() -> StatusNotifier.State.TRANSLATING
             else -> StatusNotifier.State.NOTHING_HERE
         }
@@ -122,7 +129,8 @@ class SeamlessTranslationService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
-        runCatching { notifier.cancel() }
+        // Turned off by the user or stopped by the system: say so, the overlay is gone.
+        runCatching { notifier.stopped() }
         scope.cancel()
         canvas?.let { c -> runCatching { getSystemService(WindowManager::class.java).removeView(c) } }
         canvas = null
@@ -156,6 +164,11 @@ class SeamlessTranslationService : AccessibilityService() {
     private suspend fun loop() {
         while (scope.isActive) {
             if (sessionExpired()) endSession(this)
+            val nowMs = SystemClock.elapsedRealtime()
+            if (nowMs - packCheckedAt > PACK_CHECK_MS) {
+                packCheckedAt = nowMs
+                packMissing = runCatching { !translator.activePackReady() }.getOrDefault(false)
+            }
             runCatching { updateNotification() }
             if (!isActive(this)) {
                 canvas?.clear()
@@ -246,7 +259,12 @@ class SeamlessTranslationService : AccessibilityService() {
         lastThumb = thumb
 
         val ocrStart = SystemClock.elapsedRealtime()
-        val text = recognize(frame.bitmap) ?: return
+        val text = recognize(frame.bitmap)
+        if (text == null) {
+            ocrFailures++
+            return
+        }
+        ocrFailures = 0
         diag.ocrMs = SystemClock.elapsedRealtime() - ocrStart
         val blocks = text.textBlocks.mapNotNull { b ->
             val box = b.boundingBox ?: return@mapNotNull null
@@ -550,6 +568,7 @@ class SeamlessTranslationService : AccessibilityService() {
         /** The system allows a screenshot about every 333 ms. */
         private const val SHOT_GAP_MS = 360L
         private const val MIN_PAUSE_MS = 20L
+        private const val PACK_CHECK_MS = 15_000L
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
         private const val DIALOGUE_TOP = 0.6f
