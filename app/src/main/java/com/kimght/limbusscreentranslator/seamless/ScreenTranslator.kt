@@ -6,8 +6,17 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** A piece of recognised text, in screen pixels. */
-data class OcrText(val text: String, val bounds: Rect, val lineHeight: Int, val lineCount: Int)
+/** One recognised word and its box, in screen pixels. */
+data class OcrWord(val text: String, val bounds: Rect)
+
+/** A piece of recognised text, in screen pixels ([words] when the recogniser gave them). */
+data class OcrText(
+    val text: String,
+    val bounds: Rect,
+    val lineHeight: Int,
+    val lineCount: Int,
+    val words: List<OcrWord> = emptyList(),
+)
 
 /** One recognised block (with its lines, tried one by one when the whole block matches nothing). */
 data class OcrBlock(val whole: OcrText, val lines: List<OcrText>)
@@ -28,6 +37,11 @@ data class Replacement(
     val sure: Boolean = true,
     /** The Identity / E.G.O screens (version 3): their own sizes and colours. */
     val info: Boolean = false,
+    /**
+     * For [InfoText] markup in [text]: the English name of each keyword and timing tag (by id),
+     * normalized, to find its colour and icon among the English words on screen.
+     */
+    val englishNames: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -81,13 +95,15 @@ class ScreenTranslator @Inject constructor(
     ): List<Replacement> {
         val active = settings.settings.first().activeLocalizationId ?: return emptyList()
         if (cacheKey != active) {
-            cache.clear(); labelCache.clear(); infoCache.clear(); cacheKey = active; lastStory = null
+            cache.clear(); labelCache.clear(); infoCache.clear(); infoOwner = null; cacheKey = active; lastStory = null
             storySeenAt = Long.MIN_VALUE / 2
         }
         val zones = Zones(area)
         val lines = blocks.flatMap { b -> b.lines.ifEmpty { listOf(b.whole) } }
         notes(active, lines, area, now)?.let { return it }
-        if (infoScreen(lines, now)) return info(active, lines)
+        if (infoScreen(lines, now)) return info(active, lines, area)
+        // Left the Identity / E.G.O screens: the next one may be another Identity.
+        infoOwner = null
         // The story log (scrollable list of past lines): entries sit anywhere on screen, names
         // under portraits are tiny and stay as they are.
         val logScreen = lines.any { TextNormalizer.normalize(it.text) == "log" && it.bounds.top < area.top + area.height() / 5 } &&
@@ -488,6 +504,13 @@ class ScreenTranslator @Inject constructor(
     // ---- Version 3 (test): the Identity and E.G.O screens -------------------------------------
 
     private var infoSeenAt = Long.MIN_VALUE / 2
+
+    /**
+     * The Identity or E.G.O on screen (its id, "10116"), from its title or a skill already
+     * recognised. Its own skills and passives are matched first: OCR slips in common words
+     * ("Charge", "Count", "Skill") would lose them among thousands of look-alike lines.
+     */
+    private var infoOwner: String? = null
     private val infoCache = object : LinkedHashMap<String, Pair<String, LineMatch>?>(256, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, LineMatch>?>) = size > 800
     }
@@ -497,19 +520,46 @@ class ScreenTranslator @Inject constructor(
      * ZAYIN...ALEPH). Pop-ups over it (passives, a status effect) keep the mode for a while.
      */
     private fun infoScreen(lines: List<OcrText>, now: Long): Boolean {
-        // OCR may join the tabs into one line: count tab names in lines made of tab names only.
         val norms = lines.map { TextNormalizer.normalize(it.text) }
-        val tabLines = norms.filter { n -> n.isNotEmpty() && n.split(' ').all { it in TAB_WORDS } }
-        val all = " " + tabLines.joinToString(" ") + " "
-        val tabs = INFO_TABS.count { " $it " in all }
+        val tabs = tabsSeen(norms)
         val ego = norms.any { it.startsWith("sanity cost") } && norms.any { it.startsWith("threadspin") }
-        val identity = norms.any { it.startsWith("level up") } && norms.any { it == "uptie" }
+        val has = { w: String -> norms.any { it == w } }
+        // An Identity at max level shows MAX / IV / MAX instead of Level Up / Uptie: the panels
+        // under the portrait (Status, Resistances) and the Passives button name it as well.
+        val identity = (norms.any { it.startsWith("level up") } && has("uptie")) ||
+            (has("passives") && (has("resistances") || has("status"))) ||
+            (has("defense") && norms.any { SKILL_TAB.matches(it) })
         if (tabs >= 3 || ego || identity) infoSeenAt = now
         return now - infoSeenAt <= INFO_MS
     }
 
-    private suspend fun info(active: String, lines: List<OcrText>): List<Replacement> {
+    /**
+     * Tab names among short lines (OCR may join the tabs into one line, misread a letter or
+     * read "E.G.O" as "E.G.0" / "EGO"): how many of the four are there.
+     */
+    private fun tabsSeen(norms: List<String>): Int {
+        val found = HashSet<String>()
+        for (n in norms) {
+            val words = n.split(' ').filter { it.isNotEmpty() }
+            if (words.isEmpty() || words.size > 8) continue
+            // Letters of "E.G.O" come as separate words: glue single characters back together.
+            val glued = ArrayList<String>()
+            var single = false
+            for (w in words) {
+                if (w.length == 1 && single) glued[glued.size - 1] = glued.last() + w else glued += w
+                single = w.length == 1
+            }
+            val named = glued.map { w -> TAB_NAMES.firstOrNull { t -> w == t || (w.length >= 5 && w.length == t.length && LineMatcher.similarity(w, t) >= 0.75) } ?: TAB_EGO[w] }
+            // Only lines made of tab names (else "Skill" in a sentence would count).
+            if (named.any { it == null }) continue
+            named.filterNotNullTo(found)
+        }
+        return found.size
+    }
+
+    private suspend fun info(active: String, allLines: List<OcrText>, area: Rect): List<Replacement> {
         val out = ArrayList<Replacement>()
+        val lines = allLines
         // Keyword icons inside a sentence cut it into pieces: whole rows are tried first, then
         // the pieces on their own ("Dimensional Slice" beside "x3").
         val joined = joinRows(lines)
@@ -527,11 +577,20 @@ class ScreenTranslator @Inject constructor(
             var misses = 0
             while (group.size <= 8) {
                 val text = group.joinToString(" ") { it.text }
-                val norm = TextNormalizer.normalize(text)
+                val norm = TextNormalizer.normalize(text).let { if (group.size == 1) canonicalTab(it) else it }
                 // One short row: a name, button or tab (else a short description such as
                 // "Targets randomly"); several rows: a description.
                 val short = group.size == 1 && norm.split(' ').size <= 4
-                val label = if (short) infoLabel(active, norm) else null
+                // "Sanity Cost 10": a label with its number beside it; the number stays as drawn.
+                val bare = if (group.size == 1) withoutTrailingNumber(group[0]).takeIf { it !== group[0] } else null
+                var label = if (short) infoLabel(active, norm, isCaps(text)) else null
+                if (label == null && short && bare != null) {
+                    label = infoLabel(active, TextNormalizer.normalize(bare.text), isCaps(bare.text))
+                    if (label != null) {
+                        best = Triple(listOf(bare), label, true)
+                        break
+                    }
+                }
                 val hit = if (norm in SINNERS || norm.count { it in 'a'..'z' } < 3) null else label ?: infoLine(active, norm)
                 if (hit != null && (best == null || hit.second.score >= best.second.second.score - 0.01)) {
                     best = Triple(group.toList(), hit, label != null)
@@ -545,17 +604,39 @@ class ScreenTranslator @Inject constructor(
                 group += next
             }
             val (pieces, hit, short) = best ?: continue
+            // E.G.O names also stand in the Identity's E.G.O list: only a title (top of the
+            // screen) names the owner.
+            val title = pieces[0].bounds.top < area.top + area.height() / 5
+            ownerOf(hit.second, title)?.let { infoOwner = it }
             used += pieces
             pieces.forEach { taken += it.bounds }
             val bounds = Rect(pieces[0].bounds).apply { pieces.forEach { union(it.bounds) } }
             val lh = pieces.map { it.lineHeight }.sorted()[pieces.size / 2]
-            val source = OcrText(pieces.joinToString(" ") { it.text }, bounds, lh, pieces.size)
-            val text = fillNumbers(StringRepository.expandInfoKeywords(hit.first, keywords), source.text)
+            val source = OcrText(pieces.joinToString(" ") { it.text }, bounds, lh, pieces.size, pieces.flatMap { it.words }.distinct())
             // Descriptions wrap and stay left-aligned; names, buttons and tabs keep one line.
-            out += if (short) Replacement(source, text.replace('\n', ' '), false, info = true)
-            else Replacement(source, text, false, storyLine = true, note = true, info = true)
+            out += if (short) {
+                val text = fillNumbers(StringRepository.expandInfoKeywords(hit.first, keywords), source.text)
+                Replacement(source, text.replace('\n', ' '), false, info = true)
+            } else {
+                // Tags and statuses keep their identity, to be drawn in the game's colours with icons.
+                val en = strings.englishKeywords()
+                val raw = fillNumbers(hit.first, source.text)
+                val marked = InfoText.mark(raw, keywords, en.tags)
+                val names = InfoText.ids(raw).mapNotNull { id -> en.names[id]?.let { id to TextNormalizer.normalize(it) } }.toMap()
+                Replacement(source, marked, false, storyLine = true, note = true, info = true, englishNames = names)
+            }
         }
         return out
+    }
+
+    /** "Sanity Cost 10": the label without the number beside it (the number stays as drawn). */
+    private fun withoutTrailingNumber(t: OcrText): OcrText {
+        val w = t.words
+        if (w.size !in 2..5 || !w.last().text.all { it.isDigit() }) return t
+        val keep = w.dropLastWhile { x -> x.text.all { it.isDigit() } }
+        if (keep.isEmpty() || keep.none { x -> x.text.count { it.isLetter() } >= 3 }) return t
+        val box = Rect(keep[0].bounds).apply { keep.forEach { union(it.bounds) } }
+        return OcrText(keep.joinToString(" ") { it.text }, box, t.lineHeight, t.lineCount, keep)
     }
 
     /** Pieces of one row that stand close together (split by an icon) joined left to right. */
@@ -574,7 +655,7 @@ class ScreenTranslator @Inject constructor(
                         o.bounds.left - row.bounds.right in -lh / 2..lh * 5 / 2
                 } ?: break
                 left.remove(next)
-                row = OcrText(row.text + " " + next.text, Rect(row.bounds).apply { union(next.bounds) }, maxOf(row.lineHeight, next.lineHeight), 1)
+                row = OcrText(row.text + " " + next.text, Rect(row.bounds).apply { union(next.bounds) }, maxOf(row.lineHeight, next.lineHeight), 1, row.words + next.words)
                 grew = true
             }
             out += row
@@ -605,17 +686,17 @@ class ScreenTranslator @Inject constructor(
     }
 
     /** A name, button or tab: exactly, or close for longer ones (decorative fonts). */
-    private suspend fun infoLabel(active: String, norm: String): Pair<String, LineMatch>? {
+    private suspend fun infoLabel(active: String, norm: String, caps: Boolean = false): Pair<String, LineMatch>? {
         if (norm.length < 3 || norm.none { it in 'a'..'z' }) return null
         // The sinner's name, drawn huge and faded behind the title, stays as it is.
         if (norm in SINNERS) return null
-        val key = "l:$norm"
+        val key = "l:$caps:$norm"
         if (infoCache.containsKey(key)) return infoCache[key]
         val table = strings.infoLabels()
         // "Skill1", "Unlocked at Tier 3": the strings say "Skill {0}", "Unlocked at Tier {0}".
         val numbered = NUMBER.replace(norm.replace(LETTER_DIGIT, "$1 $2"), "0")
-        val hit = translateInfo(active, table[norm].orEmpty(), 1.0)
-            ?: translateInfo(active, table[numbered].orEmpty().takeIf { numbered != norm }.orEmpty(), 0.99)
+        val hit = translateInfo(active, table[norm].orEmpty(), 1.0, caps)
+            ?: translateInfo(active, table[numbered].orEmpty().takeIf { numbered != norm }.orEmpty(), 0.99, caps)
             ?: run {
             if (norm.length < 8) return@run null
             table.keys.asSequence()
@@ -625,7 +706,7 @@ class ScreenTranslator @Inject constructor(
                 .sortedByDescending { it.second }
                 .take(5)
                 .toList()
-                .firstNotNullOfOrNull { (k, sim) -> translateInfo(active, table.getValue(k), sim) }
+                .firstNotNullOfOrNull { (k, sim) -> translateInfo(active, table.getValue(k), sim, caps) }
         }
         infoCache[key] = hit
         return hit
@@ -635,7 +716,7 @@ class ScreenTranslator @Inject constructor(
      * One English word is used by many strings ("Skill", "Passives"): the screens' own file first,
      * then the translation most of them agree on.
      */
-    private suspend fun translateInfo(active: String, uses: List<ReferenceCandidate>, score: Double): Pair<String, LineMatch>? {
+    private suspend fun translateInfo(active: String, uses: List<ReferenceCandidate>, score: Double, caps: Boolean = false): Pair<String, LineMatch>? {
         if (uses.isEmpty()) return null
         val tr = strings.translations(active, uses.map { it.path })
         val found = uses.filter { it.path in tr }
@@ -643,11 +724,24 @@ class ScreenTranslator @Inject constructor(
         val rank = { c: ReferenceCandidate -> INFO_RANK.indexOfFirst { c.path.startsWith(it) }.let { if (it < 0) INFO_RANK.size else it } }
         val bestRank = found.minOf(rank)
         val pool = found.filter { rank(it) == bestRank }
-        // Ties: the letter case the screen shows ("Passives", not "PASSIVES").
+        // Ties: the letter case the screen shows ("Passives", not "PASSIVES"; "E.G.O" in capitals).
         val votes = pool.groupBy { cleanInfo(tr.getValue(it.path)) }
-        val c = votes.entries.maxWith(compareBy({ it.value.size }, { it.key != it.key.uppercase() })).value.first()
-        return cleanInfo(tr.getValue(c.path)) to LineMatch(c.path, score, false, c.rowId)
+        val c = votes.entries.maxWith(compareBy({ it.value.size }, { (it.key == it.key.uppercase()) == caps })).value.first()
+        val text = cleanInfo(tr.getValue(c.path))
+        if (caps && text != text.uppercase()) return text.uppercase() to LineMatch(c.path, score, false, c.rowId)
+        return text to LineMatch(c.path, score, false, c.rowId)
     }
+
+    /** A tab name read with a wrong letter ("skil", "e g 0") as the name itself. */
+    private fun canonicalTab(norm: String): String {
+        val glued = norm.replace(" ", "")
+        TAB_EGO[glued]?.let { return "e g o" }
+        if (' ' in norm || norm.length < 4 || norm.any { it.isDigit() }) return norm
+        return TAB_NAMES.firstOrNull { it != norm && kotlin.math.abs(it.length - norm.length) <= 1 && LineMatcher.similarity(norm, it) >= 0.8 } ?: norm
+    }
+
+    /** Text written in capitals only ("E.G.O", "MAX"). */
+    private fun isCaps(text: String): Boolean = text.count { it.isLetter() } >= 2 && text.none { it.isLowerCase() }
 
     /** Pack-only markup the game would draw differently ("[font=...]"). */
     private fun cleanInfo(text: String) = FONT_TAG.replace(text, "").trim()
@@ -657,8 +751,22 @@ class ScreenTranslator @Inject constructor(
      * hundreds of skills, so the exact phrase is looked up first.
      */
     private suspend fun infoLine(active: String, norm: String): Pair<String, LineMatch>? {
-        val key = "d:$norm"
+        val owner = infoOwner
+        val key = "d:$owner:$norm"
         if (infoCache.containsKey(key)) return infoCache[key]
+        if (owner != null) {
+            val own = strings.ownedStrings(owner)
+                .mapNotNull { LineMatcher.score(norm, it, null) }
+                .filter { it.score >= 0.80 && !it.partial }
+                .sortedByDescending { it.score }
+                .take(12)
+            val trs = strings.translations(active, own.map { it.path })
+            own.firstOrNull { it.path in trs }?.let { m ->
+                val hit = cleanInfo(trs.getValue(m.path)) to m
+                infoCache[key] = hit
+                return hit
+            }
+        }
         val phrase = strings.searchEnglish("\"$norm\"", 300)
             .filter { StringRepository.isInfo(it.path.substringBefore('|')) }
             .mapNotNull { LineMatcher.score(norm, it, null) }
@@ -672,6 +780,19 @@ class ScreenTranslator @Inject constructor(
                 ?.let { cleanInfo(it.first) to it.second }
         infoCache[key] = hit
         return hit
+    }
+
+    /** "Personalities|dataList/10116/title" or "Skills_personality-01|dataList/1011601/..." -> "10116". */
+    private fun ownerOf(m: LineMatch, title: Boolean): String? {
+        val file = m.file
+        val id = m.path.substringAfter('|').split('/').getOrNull(1) ?: return null
+        if (id.length < 5 || !id.all { it.isDigit() }) return null
+        return when {
+            file.startsWith("Personalities") || file.startsWith("Egos") -> id.takeIf { title }
+            (file.startsWith("Skills_personality") || file.startsWith("Skills_Ego") || file.startsWith("Passive")) &&
+                m.score >= 0.95 && id.length >= 7 -> id.take(5)
+            else -> null
+        }
     }
 
     private suspend fun pick(active: String, ranked: List<LineMatch>): Pair<String, LineMatch>? {
@@ -690,12 +811,13 @@ class ScreenTranslator @Inject constructor(
         private const val NEXT_LINES = 6
         private const val NOTE_MS = 15_000L
         private const val INFO_MS = 8_000L
-        private val INFO_TABS = listOf("summary", "skill", "e g o", "sanity")
+        private val TAB_NAMES = listOf("summary", "skill", "sanity")
+        private val TAB_EGO = mapOf("ego" to "ego", "eg0" to "ego", "e60" to "ego", "eco" to "ego", "ec0" to "ego", "e6o" to "ego")
+        private val SKILL_TAB = Regex("skill ?[1-3]")
         private val SINNERS = setOf(
             "yi sang", "faust", "don quixote", "ryoshu", "meursault", "hong lu", "heathcliff",
             "ishmael", "rodion", "sinclair", "outis", "gregor", "dante",
         )
-        private val TAB_WORDS = setOf("summary", "skill", "e", "g", "o", "ego", "sanity")
         private val INFO_RANK = listOf(
             "Personalities", "Egos", "Skills", "Passive", "MainUIText", "ResistText", "PanicInfo",
             "Bufs", "BattleKeywords", "MentalCondition", "BattleUIText",

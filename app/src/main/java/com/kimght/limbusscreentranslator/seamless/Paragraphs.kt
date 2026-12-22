@@ -84,6 +84,7 @@ object Paragraphs {
         union(parts),
         parts.maxOf { it.lineHeight },
         1,
+        parts.flatMap { it.words },
     )
 
     private fun join(rows: List<OcrText>): OcrText = if (rows.size == 1) rows[0] else OcrText(
@@ -91,6 +92,7 @@ object Paragraphs {
         union(rows),
         rows.map { it.lineHeight }.sorted()[rows.size / 2],
         rows.sumOf { it.lineCount },
+        rows.flatMap { it.words },
     )
 
     private fun union(parts: List<OcrText>) = Rect(parts[0].bounds).apply { parts.forEach { union(it.bounds) } }
@@ -99,22 +101,27 @@ object Paragraphs {
      * Words of one OCR line ([words]: text and box) cut into pieces wherever the gap between two
      * words is wider than 1.5 line heights. Icons inside a sentence leave smaller gaps.
      */
-    fun splitAtGaps(words: List<Pair<String, Rect>>, lineHeight: Int): List<Pair<String, Rect>> {
-        val sorted = words.sortedBy { it.second.left }
-        val out = ArrayList<Pair<String, Rect>>()
-        var text = StringBuilder(sorted[0].first)
-        var box = Rect(sorted[0].second)
-        for ((t, r) in sorted.drop(1)) {
-            if (r.left - box.right > lineHeight * 3 / 2) {
-                out += text.toString() to box
-                text = StringBuilder(t)
-                box = Rect(r)
-            } else {
-                text.append(' ').append(t)
-                box.union(r)
-            }
+    fun splitAtGaps(words: List<Pair<String, Rect>>, lineHeight: Int): List<Pair<String, Rect>> =
+        groupAtGaps(words, lineHeight).map { g ->
+            g.joinToString(" ") { it.first } to Rect(g[0].second).apply { g.forEach { union(it.second) } }
         }
-        out += text.toString() to box
+
+    /** The same cut, keeping each piece's words. */
+    fun groupAtGaps(words: List<Pair<String, Rect>>, lineHeight: Int): List<List<Pair<String, Rect>>> {
+        val sorted = words.sortedBy { it.second.left }
+        val out = ArrayList<List<Pair<String, Rect>>>()
+        var group = arrayListOf(sorted[0])
+        var right = sorted[0].second.right
+        for (w in sorted.drop(1)) {
+            if (w.second.left - right > lineHeight * 3 / 2) {
+                out += group
+                group = arrayListOf(w)
+            } else {
+                group += w
+            }
+            right = maxOf(right, w.second.right)
+        }
+        out += group
         return out
     }
 }

@@ -215,9 +215,17 @@ class SeamlessTranslationService : AccessibilityService() {
             val lines = b.lines.flatMap { l ->
                 val lb = l.boundingBox ?: return@flatMap emptyList()
                 val words = l.elements.mapNotNull { e -> e.boundingBox?.let { e.text to it } }
-                val split = if (words.size > 1 && words.size == l.elements.size) Paragraphs.splitAtGaps(words, lb.height()) else emptyList()
-                val pieces = if (split.size > 1) split else listOf(l.text to lb)
-                pieces.map { (t, r) -> OcrText(t, toScreen(r, frame), (lb.height() / frame.sy).roundToInt(), 1) }
+                val lh = (lb.height() / frame.sy).roundToInt()
+                val complete = words.isNotEmpty() && words.size == l.elements.size
+                val groups = if (complete && words.size > 1) Paragraphs.groupAtGaps(words, lb.height()) else emptyList()
+                if (groups.size > 1) {
+                    groups.map { g ->
+                        val box = Rect(g[0].second).apply { g.forEach { union(it.second) } }
+                        OcrText(g.joinToString(" ") { it.first }, toScreen(box, frame), lh, 1, g.map { OcrWord(it.first, toScreen(it.second, frame)) })
+                    }
+                } else {
+                    listOf(OcrText(l.text, toScreen(lb, frame), lh, 1, if (complete) words.map { OcrWord(it.first, toScreen(it.second, frame)) } else emptyList()))
+                }
             }
             val heights = lines.map { it.lineHeight }.sorted()
             val lh = if (heights.isEmpty()) (box.height() / frame.sy).roundToInt() else heights[heights.size / 2]
@@ -274,11 +282,13 @@ class SeamlessTranslationService : AccessibilityService() {
                 if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) continue
                 // Short labels (names, topic titles) sit in lists that scroll on their own; story
                 // and note text is followed by the whole-screen motion check instead.
-                // The Identity / E.G.O screens do not scroll under their labels, but their banners
-                // shimmer: those labels are kept through a missed reading like story lines.
-                val watched = !r.storyLine || (r.note && !r.info)
+                // On the Identity / E.G.O screens names and tabs shimmer: they are kept through a
+                // missed reading. Skill text scrolls and changes with the tab: it is watched, and a
+                // description no longer read is taken down, never left over the new text.
+                val watched = !r.storyLine || r.note
                 val sig = signature(r.source.bounds, frame)
-                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, (r.storyLine && !r.note) || r.info, sig, 0)
+                val keep = (r.storyLine && !r.note) || (r.info && !r.storyLine)
+                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, keep, sig, 0)
             }
             // A reading that missed a line still on screen (animation over the text, OCR hiccup):
             // keep its translation while the game's text under it is unchanged, a few times at most.
@@ -331,7 +341,7 @@ class SeamlessTranslationService : AccessibilityService() {
     }
 
     private fun paint(r: Replacement, frame: Frame, dialogueLh: Int?): PaintedLabel {
-        val text = TextStyler.render(r.text)
+        val text = if (r.info && r.storyLine) infoText(r, frame) else TextStyler.render(r.text)
         // Same text in (almost) the same place as last frame: keep its exact box and size,
         // so OCR jitter never makes labels twitch.
         val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
@@ -343,9 +353,47 @@ class SeamlessTranslationService : AccessibilityService() {
             plan = plan,
             patch = FrameTools.inpaint(frame.bitmap, toBitmap(plan.bounds, frame)),
             text = text,
-            // Skill and passive text mixes colours (keywords): the plain text colour reads best.
+            // Skill and passive text carries its own colours (spans); this is the plain colour.
             color = if (r.info && r.storyLine) INFO_TEXT else palette.text,
         )
+    }
+
+    /** Colours seen last for each tag and status (by id), for when its English word is not read. */
+    private val inkMemory = HashMap<String, Int>()
+
+    /**
+     * A skill, coin or passive text as the game draws it: each timing tag and status in the
+     * colour of its English word on screen, statuses underlined with their icon copied from
+     * just left of the English word, the rest in the plain text colour.
+     */
+    private fun infoText(r: Replacement, frame: Frame): CharSequence {
+        val src = r.source
+        val found = HashMap<String, android.graphics.Rect>()
+        for ((id, name) in r.englishNames) InfoText.find(src, name)?.let { found[id] = it }
+        val wb = frame.bitmap.width
+        val hb = frame.bitmap.height
+        // Plain colour: from words that are not a tag or status.
+        val plainWords = src.words.filter { w -> found.values.none { android.graphics.Rect.intersects(it, w.bounds) } }
+            .filter { w -> w.text.count { it.isLetter() } >= 3 }
+        val plain = plainWords.take(6).mapNotNull { w ->
+            FrameTools.palette(frame.bitmap, FrameTools.clampRect(toBitmap(w.bounds, frame), wb, hb)).text
+        }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: INFO_TEXT
+        val iconSize = (src.lineHeight * 1.0f).roundToInt()
+        return InfoText.render(r.text, plain, iconSize) { id, keyword ->
+            val box = found[id]
+            val ink = box?.let { FrameTools.inkColor(frame.bitmap, toBitmap(it, frame)) }
+            if (ink != null) inkMemory[id] = ink
+            val icon = if (keyword && box != null) {
+                FrameTools.iconAt(frame.bitmap, toBitmap(InfoText.iconBox(box, src.lineHeight), frame))
+            } else null
+            InfoText.Look(ink ?: inkMemory[id] ?: defaultInk(id, keyword), icon)
+        }
+    }
+
+    private fun defaultInk(id: String, keyword: Boolean): Int = when {
+        keyword -> KEYWORD_INK
+        id.startsWith("OnSucceedAttack") || id.startsWith("WinDuelAttack") || id.startsWith("Critical") -> HIT_INK
+        else -> USE_INK
     }
 
     /** True when the two boxes share more than a quarter of the smaller one. */
@@ -487,6 +535,10 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
         private const val INFO_TEXT = 0xFFE8E3D8.toInt()
+        // Guesses for tags and statuses whose English word was not read on screen (from screenshots).
+        private const val KEYWORD_INK = 0xFFE0B341.toInt()
+        private const val HIT_INK = 0xFF8BD45E.toInt()
+        private const val USE_INK = 0xFF5FC8E0.toInt()
         private const val DIALOGUE_TOP = 0.6f
         private const val DIALOGUE_MOTION_SHARE = 0.45f
         private const val MAX_MISSES = 3

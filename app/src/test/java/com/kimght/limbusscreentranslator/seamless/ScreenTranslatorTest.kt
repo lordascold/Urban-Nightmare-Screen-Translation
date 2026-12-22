@@ -66,7 +66,7 @@ class ScreenTranslatorTest {
                 at("12,450", 900, 10, 960, 30),
             ),
             area, now = 2_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         assertEquals("Внутри филиала «Лоботомии» 4-го Района", first["District 4 - LC Branch Entryway"])
         assertEquals(
             "Грегор поджигает сигарету, затягивается и медленно выдыхает дым.",
@@ -82,7 +82,7 @@ class ScreenTranslatorTest {
                 at("Grade 8 Fixer", 40, 310, 130, 322),
             ),
             area, now = 3_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         assertEquals("Их жизнь сложилась бы гораздо лучше, пойди они работать на какую-нибудь охранную компанию…", second["They'd have"])
         assertEquals("Гогенгейм", second["Hohenhelm"])
         assertEquals("Корректировщица 8 ранга", second["Grade 8 Fixer"])
@@ -113,7 +113,7 @@ class ScreenTranslatorTest {
                 at("The LCB", 60, 140, 150, 160), at("The LCC", 60, 180, 150, 200),
             ),
             area, now = 100_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         assertEquals("Город", list["The City"])
         assertEquals("ЛКБ", list["The LCB"])
 
@@ -364,13 +364,45 @@ class ScreenTranslatorTest {
             ),
             game, now = 1_000,
         )
-        val byText = shown.associate { it.source.text to it.text }
+        val byText = shown.associate { it.source.text to InfoText.plain(it.text) }
         println("INFO " + byText)
         assertEquals("Вкратце", byText["Summary"])
         assertEquals("Пассивки", byText["Passives"])
         assertEquals("Атака 1", byText["Skill1"])
         assertTrue(byText.toString(), byText.values.any { "Наносит 1 Разрыв" in it })
         assertTrue(byText.toString(), byText.keys.none { it == "Rupture" })
+
+        // OCR slips in the common words of skills ("Charqe", "Skil", "Dimensiona1"), and the
+        // passive with its two paragraphs: the Identity's own strings are matched first.
+        val noisy = translator.translate(
+            tabs + listOf(
+                block(line("LCE E.G.O:: Dimension Shredder", 1145, 88, 1860, 140)),
+                block(
+                    line("[On Hit] Gain +6 Charqe Count (once per Skil)", 1104, 685, 1678, 715),
+                    line("[On Hit] Consume 1 Dimensiona1 Castaway to Reuse this", 1104, 717, 1797, 747),
+                    line("Coin (once per Skill)", 1104, 749, 1340, 779),
+                ),
+            ),
+            game, now = 1_500,
+        ).associate { it.source.text to InfoText.plain(it.text) }
+        assertTrue(noisy.toString(), noisy.values.any { it.startsWith("[При ударе] Повышает счётчик своего Заряда на 6") })
+        assertTrue(noisy.toString(), noisy.values.any { "вновь подкинуть эту монету" in it })
+        val passive = translator.translate(
+            tabs + listOf(
+                block(line("Open Alley", 1062, 532, 1186, 560)),
+                block(
+                    line("Gain 1 Charge Potency every time this unit consumes 10 cumulative", 1043, 585, 1822, 615),
+                    line("Charge Count in this Encounter", 1043, 622, 1417, 652),
+                ),
+                block(
+                    line("When another ally's Skill hits an enemy: At Attack End, consume 1", 1043, 697, 1771, 727),
+                    line("Dimensional Castaway to activate \"Dimensional Slice\" against the said", 1068, 733, 1852, 763),
+                    line("target; then, gain 1 Quadricolor Dimensions", 1043, 770, 1549, 800),
+                ),
+            ),
+            game, now = 1_800,
+        ).associate { it.source.text to InfoText.plain(it.text) }
+        assertTrue(passive.toString(), passive.values.any { it.startsWith("Получает 1 силу Заряда") && "Четырёхцветные измерения" in it })
 
         // OCR joined the tabs into one line and cut "Level Up" off its arrow: still this screen.
         val joinedTabs = translator.translate(
@@ -379,14 +411,14 @@ class ScreenTranslatorTest {
                 block(line("Level Up", 1458, 198, 1572, 232)), block(line("Uptie", 1712, 198, 1778, 232)),
             ),
             game, now = 2_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         assertEquals("Связать", joinedTabs["Uptie"])
         assertTrue(joinedTabs.toString(), joinedTabs.values.none { '\n' in it })
         assertEquals("Рассечение пространства", byText["Dimensional Slice"])
         assertTrue(byText.toString(), byText.keys.none { it == "Yi Sang" })
         assertTrue(byText.toString(), byText.values.any { "Разрыв измерений" in it })
         assertTrue(byText.toString(), byText.values.any { it.startsWith("[При использовании] Тратит 2 единицы счётчика своего Заряда") })
-        val reuse = shown.firstOrNull { "Пространственный выброс" in it.text }
+        val reuse = shown.firstOrNull { "Пространственный выброс" in InfoText.plain(it.text) }
         assertTrue(byText.toString(), reuse != null && reuse.source.lineCount == 2)
 
         // The story is untouched by these strings, and the mode ends once the screen is gone.
@@ -428,7 +460,7 @@ class ScreenTranslatorTest {
                 many(line("[On Hit] Inflict 1 Sloth Fragility", 1104, 722, 1480, 752), line("[Heads Hit] Inflict 2 Paralyze", 1104, 754, 1467, 784)),
             ),
             game, now = 1_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         println("EGO $corrosion")
         assertEquals("Камни желаний", corrosion["Wishing Cairn"])
         assertEquals("Коррозия", corrosion["Corrosion"])
@@ -450,10 +482,40 @@ class ScreenTranslatorTest {
                 ),
             ),
             game, now = 2_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         println("SANITY $sanity")
         assertTrue(sanity.toString(), sanity.values.any { "Не действует" in it })
         assertTrue(sanity.toString(), sanity.values.any { "Базовое количество: 10, увеличивается на 20%" in it })
+
+        // Video 132661: an Identity at max level (MAX / IV / MAX, no Level Up / Uptie), the tabs
+        // misread ("E.G.0", "Skil"), "Sanity Cost 10" read as one line with its number.
+        val translator2 = ScreenTranslator(strings, settings)
+        fun worded(text: String, l: Int, t: Int, r: Int, b: Int): OcrText {
+            val parts = text.split(' ')
+            val w = (r - l) / parts.size
+            val words = parts.mapIndexed { i, p -> OcrWord(p, Rect(l + i * w, t, l + (i + 1) * w - 8, b)) }
+            return OcrText(text, Rect(l, t, r, b), b - t, 1, words)
+        }
+        val maxLevel = translator2.translate(
+            listOf(
+                one("MAX", 1440, 100, 1520, 130), one("IV", 1600, 95, 1650, 135),
+                one("Summary", 1055, 296, 1180, 330), one("Skil", 1272, 298, 1335, 330),
+                one("E.G.0", 1457, 298, 1522, 330), one("Sanity", 1630, 296, 1718, 330),
+                one("Passives", 856, 452, 1000, 482), one("Status", 60, 760, 160, 790), one("Resistances", 520, 760, 680, 790),
+            ),
+            game, now = 50_000,
+        ).associate { it.source.text to InfoText.plain(it.text) }
+        println("MAX $maxLevel")
+        assertEquals("Вкратце", maxLevel["Summary"])
+        assertEquals("Пассивки", maxLevel["Passives"])
+        assertTrue(maxLevel.toString(), maxLevel["Skil"] != null && maxLevel["E.G.0"] != null)
+        assertEquals(maxLevel["E.G.0"], maxLevel["E.G.0"]!!.uppercase())
+        val cost = translator2.translate(
+            tabs.map { it } + listOf(OcrBlock(worded("Sanity Cost 10", 1398, 198, 1600, 228), listOf(worded("Sanity Cost 10", 1398, 198, 1600, 228)))),
+            game, now = 51_000,
+        )
+        val costLabel = cost.firstOrNull { it.source.text == "Sanity Cost" }
+        assertTrue(cost.map { it.source.text to it.text }.toString(), costLabel != null && costLabel.source.bounds.right < 1600)
 
         // Screenshot 132646: the Charge pop-up over the passives.
         val popup = translator.translate(
@@ -473,7 +535,7 @@ class ScreenTranslatorTest {
                 ),
             ),
             game, now = 3_000,
-        ).associate { it.source.text to it.text }
+        ).associate { it.source.text to InfoText.plain(it.text) }
         println("POPUP $popup")
         assertEquals("Заряд", popup["Charge"])
         assertEquals("Открытая аллея", popup["Open Alley"])

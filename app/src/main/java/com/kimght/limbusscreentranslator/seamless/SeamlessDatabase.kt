@@ -63,6 +63,13 @@ interface SeamlessDao {
     )
     suspend fun enInfoLabels(): List<EnStringEntity>
 
+    /** Skills and passives of one Identity or E.G.O ([owner]: its id, e.g. "10116"). */
+    @Query(
+        "SELECT rowid, path, normalized FROM en_string WHERE (path LIKE 'Skills%' OR path LIKE 'Passive%') " +
+            "AND path LIKE '%|dataList/' || :owner || '%'",
+    )
+    suspend fun enOwned(owner: String): List<EnStringEntity>
+
     @Query(
         "SELECT * FROM tr_string WHERE localizationId = :localizationId AND path LIKE '%/name' AND " +
             "(path LIKE '%BattleKeywords%' OR path LIKE '%Bufs%' OR path LIKE '%SkillTag%')",

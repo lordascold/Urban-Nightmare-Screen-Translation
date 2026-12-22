@@ -1,5 +1,24 @@
 # Changelog
 
+## 3.0.0-test3
+**EN**
+- Identity skill, coin and passive descriptions are translated reliably: the Identity (or E.G.O) on screen is recognised by its title, and its own skills and passives are matched first, so OCR slips in common words ("Charge", "Count", "Skill") no longer lose the line among thousands of similar ones.
+- A passive with two paragraphs is translated as one text.
+- The Identity screen is now recognised at max level too (MAX / IV / MAX instead of Level Up / Uptie) and when OCR misreads the tabs ("Skil", "E.G.0"): skill names and descriptions there were left in English.
+- Descriptions are drawn in the game's colours: timing tags ([On Hit], [On Use], [Combat Start]…) and status names take the colour of the English words they replace, status names are underlined, the rest keeps the game's text colour.
+- Status names get their icon in front, copied from the game's own text.
+- When the skill tab changes or the text scrolls, the old description is taken down at once: no more doubled or overlapping lines.
+- "Sanity Cost" next to its number and "E.G.O" in capitals are translated.
+
+**RU**
+- Описания скиллов, монет и пассивок Идентичностей переводятся надёжно: Идентичность (или Э.Г.О) на экране узнаётся по титулу, и сначала сверяются её собственные скиллы и пассивки, поэтому ошибки OCR в частых словах («Charge», «Count», «Skill») больше не теряют строку среди тысяч похожих.
+- Пассивка из двух абзацев переводится одним текстом.
+- Экран Идентичности распознаётся и на максимальном уровне (MAX / IV / MAX вместо Level Up / Uptie), и когда OCR ошибается во вкладках («Skil», «E.G.0»): там названия и описания скиллов оставались на английском.
+- Описания рисуются цветами игры: метки ([При ударе], [При использовании], [Начало боя]…) и названия статусов берут цвет заменяемых английских слов, статусы подчёркнуты, остальной текст — цветом игры.
+- Перед названием статуса стоит его иконка, скопированная из текста игры.
+- При смене вкладки скилла или прокрутке старое описание сразу снимается: без двойных и наложенных строк.
+- Переводятся «Sanity Cost» рядом с числом и «E.G.O» заглавными.
+
 ## 3.0.0-test2
 **EN**
 Fixes after the first phone test:

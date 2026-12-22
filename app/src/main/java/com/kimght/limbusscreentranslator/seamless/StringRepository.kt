@@ -117,10 +117,12 @@ class StringRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             val appVersion = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
             val version = "$appVersion:${prefs.getString(KEY_EN_SHA, null) ?: "asset"}"
-            if (prefs.getString(KEY_EN_SOURCE, null) == version && dao.enCount() > 0) return@withContext dao.enCount()
+            // The keyword names file arrived with 3.0: an index built before it is built again.
+            if (prefs.getString(KEY_EN_SOURCE, null) == version && dao.enCount() > 0 && englishKeywordFile.isFile) return@withContext dao.enCount()
             dao.clearEn()
             labelCache = null
             infoLabelCache = null
+            ownedCache.clear()
             val (file, prefix, temporary) = openEnglish()
             ZipFile(file).use { zip ->
                 // [Keyword] tokens are shown by the game as their names ("[OnSucceedAttack]" -> "[On Hit]").
@@ -172,6 +174,13 @@ class StringRepository @Inject constructor(
                     }
                 }
                 if (batch.isNotEmpty()) dao.insertEn(batch)
+                // Names of keywords and timing tags (by id), kept to find them among the words on screen.
+                runCatching {
+                    englishKeywordFile.writeText(infoKeywords.entries.joinToString("\n") { (id, name) ->
+                        "$id\t${infoRank[id]}\t${name.replace('\n', ' ').replace('\t', ' ')}"
+                    })
+                }
+                englishKeywordCache = null
             }
             if (temporary) file.delete()
             prefs.edit().putString(KEY_EN_SOURCE, version).apply()
@@ -258,7 +267,35 @@ class StringRepository @Inject constructor(
             map
         }.also { infoKeywordCache[localizationId] = it }
 
+    private val englishKeywordFile get() = File(context.filesDir, "en_keywords.tsv")
+    @Volatile private var englishKeywordCache: EnglishKeywords? = null
+
+    /** English names of keywords and timing tags as the game shows them, and which ids are tags. */
+    class EnglishKeywords(val names: Map<String, String>, val tags: Set<String>)
+
+    fun englishKeywords(): EnglishKeywords = englishKeywordCache ?: run {
+        val names = HashMap<String, String>()
+        val tags = HashSet<String>()
+        runCatching {
+            englishKeywordFile.forEachLine { line ->
+                val parts = line.split('\t')
+                if (parts.size == 3) {
+                    names[parts[0]] = parts[2]
+                    if (parts[1] == "0") tags += parts[0]
+                }
+            }
+        }
+        EnglishKeywords(names, tags).also { englishKeywordCache = it }
+    }
+
     private var infoLabelCache: Map<String, List<ReferenceCandidate>>? = null
+    private val ownedCache = HashMap<String, List<ReferenceCandidate>>()
+
+    /** Every skill and passive string of one Identity or E.G.O, kept in memory. */
+    suspend fun ownedStrings(owner: String): List<ReferenceCandidate> = ownedCache[owner]
+        ?: withContext(Dispatchers.IO) {
+            dao.enOwned(owner).map { ReferenceCandidate(it.path, it.normalized, it.rowId) }
+        }.also { if (ownedCache.size > 40) ownedCache.clear(); ownedCache[owner] = it }
 
     /** Names, titles, buttons and tabs of the Identity / E.G.O screens, by normalized text. */
     suspend fun infoLabels(): Map<String, List<ReferenceCandidate>> = infoLabelCache

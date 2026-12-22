@@ -153,6 +153,48 @@ object FrameTools {
     }
 
     /**
+     * Colour of coloured text (a status name, a timing tag) in [box]: the pixels furthest from
+     * the background, with no brightness rule (dark red on black counts). Null when the box
+     * holds nothing that stands out.
+     */
+    fun inkColor(bitmap: Bitmap, box: Rect): Int? {
+        val inner = clampRect(box, bitmap.width, bitmap.height)
+        if (inner.width() < 2 || inner.height() < 2) return null
+        val bg = palette(bitmap, inner).background
+        val samples = ArrayList<Pair<Int, Int>>()
+        val step = max(1, inner.width() * inner.height() / 4000)
+        var i = 0
+        for (y in inner.top until inner.bottom) for (x in inner.left until inner.right) {
+            if (i++ % step != 0) continue
+            val p = bitmap.getPixel(x, y)
+            samples += p to distance(p, bg)
+        }
+        if (samples.isEmpty()) return null
+        val top = samples.sortedByDescending { it.second }.take(max(1, samples.size / 10))
+        if (top.last().second < 80) return null
+        return Color.rgb(
+            top.sumOf { Color.red(it.first) } / top.size,
+            top.sumOf { Color.green(it.first) } / top.size,
+            top.sumOf { Color.blue(it.first) } / top.size,
+        )
+    }
+
+    /** A copy of [box] when it holds a picture (an icon), not flat background; else null. */
+    fun iconAt(bitmap: Bitmap, box: Rect): Bitmap? {
+        val r = clampRect(box, bitmap.width, bitmap.height)
+        if (r.width() < 4 || r.height() < 4 || r.width() * 2 < box.width()) return null
+        val bg = palette(bitmap, r).background
+        var busy = 0
+        var n = 0
+        for (y in r.top until r.bottom step 2) for (x in r.left until r.right step 2) {
+            n++
+            if (distance(bitmap.getPixel(x, y), bg) > 90) busy++
+        }
+        if (n == 0 || busy * 100 < n * 15) return null
+        return Bitmap.createBitmap(bitmap, r.left, r.top, r.width(), r.height())
+    }
+
+    /**
      * Rebuilds the background under [box] by blending, for every pixel, the colours just outside
      * the box to its left/right and above/below. Removes the English text while keeping the
      * panel's gradient, so the translation looks printed on the game's own surface.
