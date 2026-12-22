@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.22.2
+**EN**
+- Faster on weak phones: screen pixels are read in rows instead of one by one (patches, colours and change checks), and a screen read again with the same text in the same places reuses the last answer instead of searching the strings again.
+- Diagnostics show the time of each stage: capture=, ocr=, find= (string search), paint=, round=.
+
+**RU**
+- Быстрее на слабых телефонах: пиксели экрана читаются строками, а не по одному (заплатки, цвета, проверка изменений), а повторно прочитанный экран с тем же текстом на тех же местах берёт прошлый ответ вместо нового поиска строк.
+- В диагностике видно время каждого этапа: capture= (снимок), ocr= (распознавание), find= (поиск строк), paint= (отрисовка), round= (весь цикл).
+
 ## 2.22.1
 **EN**
 - The status notification also shows when the translation cannot work, with the reason and what to do: no active translation pack, Android refusing screenshots of the game (4 in a row), text recognition failing (3 in a row). When the service is turned off (by the user or the system), a notification says so instead of disappearing silently.

@@ -58,13 +58,18 @@ object FrameTools {
             val y1 = max(y0 + 1, box.top + box.height() * (gy + 1) / SIG_H)
             var sum = 0
             var n = 0
+            val cx0 = x0.coerceIn(0, bitmap.width - 1)
+            val cw = (x1.coerceAtMost(bitmap.width) - cx0).coerceAtLeast(1)
+            val row = IntArray(cw)
             var y = y0
+            // One read per row (a call per pixel is slow on weak phones).
             while (y < y1) {
-                var x = x0
-                while (x < x1) {
-                    sum += luminance(bitmap.getPixel(x.coerceAtMost(bitmap.width - 1), y.coerceAtMost(bitmap.height - 1)))
+                bitmap.getPixels(row, 0, cw, cx0, y.coerceIn(0, bitmap.height - 1), cw, 1)
+                var i = 0
+                while (i < cw) {
+                    sum += luminance(row[i])
                     n++
-                    x += 2
+                    i += 2
                 }
                 y += 2
             }
@@ -115,13 +120,13 @@ object FrameTools {
         outer.intersect(0, 0, bitmap.width, bitmap.height)
         val ring = ArrayList<Int>()
         val step = max(1, (outer.width() + outer.height()) / 400)
-        for (x in outer.left until outer.right step step) {
-            ring += bitmap.getPixel(x, outer.top)
-            ring += bitmap.getPixel(x, max(outer.top, outer.bottom - 1))
-        }
-        for (y in outer.top until outer.bottom step step) {
-            ring += bitmap.getPixel(outer.left, y)
-            ring += bitmap.getPixel(max(outer.left, outer.right - 1), y)
+        if (outer.width() > 0 && outer.height() > 0) {
+            val top = rowOf(bitmap, outer.left, outer.top, outer.width())
+            val bottom = rowOf(bitmap, outer.left, max(outer.top, outer.bottom - 1), outer.width())
+            for (i in top.indices step step) { ring += top[i]; ring += bottom[i] }
+            val left = columnOf(bitmap, outer.left, outer.top, outer.height())
+            val right = columnOf(bitmap, max(outer.left, outer.right - 1), outer.top, outer.height())
+            for (i in left.indices step step) { ring += left[i]; ring += right[i] }
         }
         if (ring.isEmpty()) return Palette(Color.rgb(20, 18, 16), Color.WHITE)
         val bg = Color.rgb(
@@ -134,10 +139,15 @@ object FrameTools {
         val samples = ArrayList<Pair<Int, Int>>()
         val s2 = max(1, inner.width() * inner.height() / 6000)
         var i = 0
-        for (y in inner.top until inner.bottom) for (x in inner.left until inner.right) {
-            if (i++ % s2 != 0) continue
-            val p = bitmap.getPixel(x, y)
-            samples += p to distance(p, bg)
+        if (inner.width() > 0) {
+            val row = IntArray(inner.width())
+            for (y in inner.top until inner.bottom) {
+                bitmap.getPixels(row, 0, inner.width(), inner.left, y, inner.width(), 1)
+                for (p in row) {
+                    if (i++ % s2 != 0) continue
+                    samples += p to distance(p, bg)
+                }
+            }
         }
         var text = if (luminance(bg) < 128) Color.WHITE else Color.BLACK
         if (samples.isNotEmpty()) {
@@ -168,10 +178,10 @@ object FrameTools {
         val by = (b.bottom + m - 1).coerceIn(0, bitmap.height - 1)
         // Edge samples are smoothed with a running median: a single letter of a neighbouring line
         // on the edge would otherwise be stretched into a streak across the patch.
-        val left = smooth(IntArray(h) { bitmap.getPixel(lx, (b.top + it).coerceIn(0, bitmap.height - 1)) })
-        val right = smooth(IntArray(h) { bitmap.getPixel(rx, (b.top + it).coerceIn(0, bitmap.height - 1)) })
-        val top = smooth(IntArray(w) { bitmap.getPixel((b.left + it).coerceIn(0, bitmap.width - 1), ty) })
-        val bottom = smooth(IntArray(w) { bitmap.getPixel((b.left + it).coerceIn(0, bitmap.width - 1), by) })
+        val left = smooth(columnOf(bitmap, lx, b.top, h))
+        val right = smooth(columnOf(bitmap, rx, b.top, h))
+        val top = smooth(rowOf(bitmap, b.left, ty, w))
+        val bottom = smooth(rowOf(bitmap, b.left, by, w))
         val out = IntArray(w * h)
         // An even background (dark panels, notebook pages): one flat colour looks cleanest.
         val ring = (left.asList() + right.asList() + top.asList() + bottom.asList())
@@ -192,14 +202,43 @@ object FrameTools {
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }
 
+    /** [n] pixels of row [y] from [x] (clamped to the bitmap), in one read. */
+    private fun rowOf(bitmap: Bitmap, x: Int, y: Int, n: Int): IntArray {
+        val out = IntArray(n)
+        val cy = y.coerceIn(0, bitmap.height - 1)
+        val from = x.coerceIn(0, bitmap.width - 1)
+        val count = minOf(n, bitmap.width - from)
+        if (count > 0) bitmap.getPixels(out, 0, count, from, cy, count, 1)
+        for (i in count until n) out[i] = if (count > 0) out[count - 1] else 0
+        return out
+    }
+
+    /** [n] pixels of column [x] from [y] (clamped to the bitmap), in one read. */
+    private fun columnOf(bitmap: Bitmap, x: Int, y: Int, n: Int): IntArray {
+        val out = IntArray(n)
+        val cx = x.coerceIn(0, bitmap.width - 1)
+        val from = y.coerceIn(0, bitmap.height - 1)
+        val count = minOf(n, bitmap.height - from)
+        if (count > 0) bitmap.getPixels(out, 0, 1, cx, from, 1, count)
+        for (i in count until n) out[i] = if (count > 0) out[count - 1] else 0
+        return out
+    }
+
     private fun smooth(edge: IntArray, radius: Int = 6): IntArray {
         if (edge.size <= 2) return edge
         val lum = IntArray(edge.size) { luminance(edge[it]) }
+        val idx = IntArray(2 * radius + 1)
         return IntArray(edge.size) { i ->
             val from = max(0, i - radius)
             val to = minOf(edge.size - 1, i + radius)
-            // The pixel of median brightness in the window.
-            (from..to).sortedBy { lum[it] }[(to - from) / 2].let { edge[it] }
+            // The pixel of median brightness in the window (insertion sort, no allocation).
+            var n = 0
+            for (k in from..to) {
+                var j = n++
+                while (j > 0 && lum[idx[j - 1]] > lum[k]) { idx[j] = idx[j - 1]; j-- }
+                idx[j] = k
+            }
+            edge[idx[(n - 1) / 2]]
         }
     }
 

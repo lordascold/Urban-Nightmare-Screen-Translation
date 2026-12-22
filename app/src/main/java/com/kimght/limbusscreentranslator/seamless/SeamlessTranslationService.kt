@@ -65,6 +65,9 @@ class SeamlessTranslationService : AccessibilityService() {
     private var failedCaptures = 0
     private var prevThumb: IntArray? = null
     private val notifier by lazy { StatusNotifier(this) }
+    private var lastReadKey: String? = null
+    private var lastReplacements: List<Replacement>? = null
+    private var lastTranslatedAt = 0L
     private var ocrFailures = 0
     /** Checked now and then (it reads the database), not every round. */
     @Volatile private var packMissing = false
@@ -191,6 +194,7 @@ class SeamlessTranslationService : AccessibilityService() {
                 continue
             }
             failedCaptures = 0
+            diag.captureMs = SystemClock.elapsedRealtime() - started
             runCatching { process(frame) }.onFailure { Log.w(TAG, "frame", it) }
             diag.roundMs = SystemClock.elapsedRealtime() - started
             diag.lite = isLite(this)
@@ -286,7 +290,20 @@ class SeamlessTranslationService : AccessibilityService() {
             shown = emptyList()
             return
         }
-        val replacements = withContext(Dispatchers.Default) { translator.translate(blocks, gameArea(frame)) }
+        val trStart = SystemClock.elapsedRealtime()
+        // The same text in the same places as last round (a page being read): the same answer.
+        val readKey = blocks.joinToString("\u0000") { b -> b.whole.text + "@" + b.whole.bounds.left / 8 + "," + b.whole.bounds.top / 8 }
+        val same = readKey == lastReadKey && lastReplacements != null && trStart - lastTranslatedAt < REUSE_READ_MS
+        val replacements = if (same) {
+            if (lastReplacements!!.any { it.storyLine }) translator.keepScene()
+            lastReplacements!!
+        } else {
+            lastTranslatedAt = trStart
+            withContext(Dispatchers.Default) { translator.translate(blocks, gameArea(frame)) }
+        }
+        lastReadKey = readKey
+        lastReplacements = replacements
+        diag.translateMs = SystemClock.elapsedRealtime() - trStart
         diag.blocks = blocks.size
         diag.translated = replacements.size
         diag.sample = blocks.maxByOrNull { it.whole.text.length }?.whole?.text?.take(60) ?: ""
@@ -314,6 +331,7 @@ class SeamlessTranslationService : AccessibilityService() {
             pendingKey = null
         }
 
+        val paintStart = SystemClock.elapsedRealtime()
         val labels = withContext(Dispatchers.Default) {
             // One size for all dialogue on screen: the median of the dialogue blocks, snapped.
             val dialogueLh = accepted.filter { it.storyLine && !it.note }
@@ -350,6 +368,7 @@ class SeamlessTranslationService : AccessibilityService() {
             lastPlans.clear(); lastPlans.putAll(newPlans)
             placed
         }
+        diag.paintMs = SystemClock.elapsedRealtime() - paintStart
         // Reading the screen takes a moment: if a list moved meanwhile, labels painted from the
         // old frame would sit on the wrong rows. Check against a fresh frame before showing.
         var ready: List<Shown> = labels
@@ -547,6 +566,9 @@ class SeamlessTranslationService : AccessibilityService() {
         @Volatile var foreground = ""
         /** Last OCR and last whole round, in ms (to compare phones). */
         @Volatile var ocrMs = 0L
+        @Volatile var captureMs = 0L
+        @Volatile var translateMs = 0L
+        @Volatile var paintMs = 0L
         @Volatile var roundMs = 0L
         @Volatile var lite = false
 
@@ -554,6 +576,7 @@ class SeamlessTranslationService : AccessibilityService() {
             append("frames=").append(frames).append(" fail=").append(captureFailures)
             append(" window=").append(window).append(" fg=").append(foreground)
             append("\nocr=").append(ocrMs).append("ms round=").append(roundMs).append("ms lite=").append(lite)
+            append("\ncapture=").append(captureMs).append("ms find=").append(translateMs).append("ms paint=").append(paintMs).append("ms")
             append("\nblocks=").append(blocks).append(" translated=").append(translated)
             if (!packReady) append(" PACK-NOT-IMPORTED")
             if (sample.isNotEmpty()) append("\nocr: \"").append(sample).append('"')
@@ -569,6 +592,8 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val SHOT_GAP_MS = 360L
         private const val MIN_PAUSE_MS = 20L
         private const val PACK_CHECK_MS = 15_000L
+        /** A repeated reading reuses the last answer for at most this long (pack or scene changes). */
+        private const val REUSE_READ_MS = 5_000L
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
         private const val DIALOGUE_TOP = 0.6f
