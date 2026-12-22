@@ -1,47 +1,23 @@
 # Changelog
 
-## 2.22.2
-**EN**
-- Lite mode is faster: a screen read again with the same text in the same places reuses the last answer instead of searching the strings again. Screen pixels are now read in rows instead of one by one (patches, colours, change checks); the result is exactly the same, only quicker, in both modes.
-- Diagnostics show the time of each stage: capture=, ocr=, find= (string search), paint=, round=.
-
-**RU**
-- Лёгкий режим быстрее: повторно прочитанный экран с тем же текстом на тех же местах берёт прошлый ответ вместо нового поиска строк. Пиксели экрана теперь читаются строками, а не по одному (заплатки, цвета, проверка изменений) — результат тот же, только быстрее, в обоих режимах.
-- В диагностике видно время каждого этапа: capture= (снимок), ocr= (распознавание), find= (поиск строк), paint= (отрисовка), round= (весь цикл).
-
-## 2.22.1
-**EN**
-- The status notification also shows when the translation cannot work, with the reason and what to do: no active translation pack, Android refusing screenshots of the game (4 in a row), text recognition failing (3 in a row). When the service is turned off (by the user or the system), a notification says so instead of disappearing silently.
-
-**RU**
-- Уведомление о состоянии показывает и ошибки — с причиной и что делать: не выбран пак перевода, Android не даёт снимать экран игры (4 раза подряд), не работает распознавание текста (3 раза подряд). Если службу выключили (вы или система), уведомление сообщает об этом, а не пропадает молча.
-
-## 2.22.0
-**EN**
-- A quiet notification shows whether the translation works right now: "translating" (a translation is on screen), "working" (watching the game, nothing to translate on this screen: menus, battle), "paused", "waiting" (start the game from Urban Nightmare), "the game is not on screen" or "getting ready". Its button pauses or turns the translation on, like the Quick Settings tile. On Android 13+ the app asks once for permission to show notifications; the notification can be hidden in the system's notification settings ("Translation status").
-
-**RU**
-- Тихое уведомление показывает, работает ли перевод прямо сейчас: «переводит» (перевод на экране), «работает» (следит за игрой, на этом экране переводить нечего: меню, бой), «пауза», «ожидание» (запустите игру через Urban Nightmare), «игра не на экране» или «подготовка». Кнопка в нём ставит перевод на паузу или включает его, как плитка в шторке. На Android 13+ приложение один раз спросит разрешение на уведомления; скрыть уведомление можно в настройках уведомлений системы («Состояние перевода»).
-
-## 2.21.0
-**EN**
-- Lite mode for weak phones (e.g. Samsung Galaxy A05): the screen is read about every 0.7 s in a smaller picture (1280 px), without the second check frame, so the game keeps its frame rate. Turns itself on for phones with 4 GB of memory or less; a switch in Settings turns it on or off.
-- Settings diagnostics show the time of the last text recognition and of the whole round (ocr= / round=), and whether Lite mode is on, to compare phones.
-
-**RU**
-- Лёгкий режим для слабых телефонов (например, Samsung Galaxy A05): экран читается примерно раз в 0,7 с в уменьшенном виде (1280 px), без второго проверочного снимка, поэтому игра не теряет кадры. Включается сам на телефонах с памятью 4 ГБ и меньше; переключатель в Настройках.
-- В диагностике в Настройках видно время последнего распознавания текста и всего цикла (ocr= / round=) и включён ли лёгкий режим — чтобы сравнивать телефоны.
-
 ## 2.20.0
 **EN**
 - The translation is drawn in the game's own fonts: Mikodacs for names, places and titles, Pretendard for dialogue and notes (both with Cyrillic, SIL Open Font License; license texts in assets/fonts).
 - Faster: the screen is read again as soon as Android allows the next screenshot (about 3 times a second instead of every 0.7–0.9 s), and a new speaker or line is read in the same round instead of the next one.
 - Steadier: a line already on screen is kept exactly as drawn while the game's text under it is unchanged (no re-drawing, no twitching); names and captions survive a missed reading like dialogue; a long pause on one line no longer ends the scene.
+- Lite mode for weak phones (e.g. Samsung Galaxy A05): the screen is read about every 0.7 s in a smaller picture (1280 px), without the second check frame, and a screen read again with the same text reuses the last answer. Turns itself on for phones with 4 GB of memory or less; a switch in Settings turns it on or off.
+- Screen pixels are read in rows instead of one by one (patches, colours, change checks): the same result, quicker.
+- A quiet notification shows whether the translation works right now: translating, working (nothing to translate on this screen: menus, battle), paused, waiting (start the game from Urban Nightmare), the game is not on screen, getting ready, or not working with the reason (no active pack, Android refusing screenshots, text recognition failing). Its button pauses or turns the translation on. When the service is turned off, a notification says so. On Android 13+ the app asks once for permission to show notifications.
+- Settings diagnostics show the time of each stage (capture=, ocr=, find=, paint=, round=) and whether Lite mode is on.
 
 **RU**
 - Перевод рисуется шрифтами самой игры: Mikodacs для имён, мест и заголовков, Pretendard для диалогов и заметок (оба с кириллицей, лицензия SIL Open Font License; тексты лицензий в assets/fonts).
 - Быстрее: экран читается снова, как только Android разрешает следующий снимок (около 3 раз в секунду вместо раза в 0,7–0,9 с), а новый говорящий или реплика читаются в том же цикле, а не в следующем.
 - Стабильнее: уже показанная строка остаётся ровно такой же, пока текст игры под ней не изменился (без перерисовки и дёрганья); имена и подписи переживают пропущенное чтение, как и диалог; долгая пауза на одной реплике больше не обрывает сцену.
+- Лёгкий режим для слабых телефонов (например, Samsung Galaxy A05): экран читается примерно раз в 0,7 с в уменьшенном виде (1280 px), без второго проверочного снимка, а повторно прочитанный экран с тем же текстом берёт прошлый ответ. Включается сам на телефонах с памятью 4 ГБ и меньше; переключатель в Настройках.
+- Пиксели экрана читаются строками, а не по одному (заплатки, цвета, проверка изменений): результат тот же, только быстрее.
+- Тихое уведомление показывает, работает ли перевод прямо сейчас: переводит, работает (на этом экране переводить нечего: меню, бой), пауза, ожидание (запустите игру через Urban Nightmare), игра не на экране, подготовка или не работает — с причиной (не выбран пак, Android не даёт снимать экран, не работает распознавание). Кнопка в нём ставит перевод на паузу или включает его. Если службу выключили, уведомление сообщает об этом. На Android 13+ приложение один раз спросит разрешение на уведомления.
+- В диагностике в Настройках видно время каждого этапа (capture=, ocr=, find=, paint=, round=) и включён ли лёгкий режим.
 
 ## 2.19.0
 **EN**
