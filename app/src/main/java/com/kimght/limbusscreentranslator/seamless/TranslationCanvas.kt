@@ -33,9 +33,12 @@ class TranslationCanvas(context: Context) : View(context) {
     private val screenOrigin = IntArray(2)
 
     fun show(newLabels: List<PaintedLabel>) {
+        // The same labels again: nothing to redraw.
+        if (newLabels.size == labels.size && newLabels.indices.all { newLabels[it] === labels[it] }) return
         labels.forEach { old -> if (newLabels.none { it.patch === old.patch }) old.patch.recycle() }
         labels = newLabels
-        layouts.clear()
+        // Labels kept from the last frame keep their laid-out text.
+        layouts.keys.retainAll { k -> newLabels.any { it === k } }
         invalidate()
     }
 

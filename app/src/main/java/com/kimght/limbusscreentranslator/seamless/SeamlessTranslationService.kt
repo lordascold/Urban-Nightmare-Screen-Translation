@@ -64,6 +64,7 @@ class SeamlessTranslationService : AccessibilityService() {
     private var lastNorm: String? = null
     private var failedCaptures = 0
     private var prevThumb: IntArray? = null
+    @Volatile private var lastCaptureAt = 0L
 
     /** When the game left the foreground (0 while it is in front). */
     @Volatile
@@ -75,6 +76,7 @@ class SeamlessTranslationService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        LabelLayout.init(this)
         running = true
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         addCanvas()
@@ -144,6 +146,7 @@ class SeamlessTranslationService : AccessibilityService() {
                 delay(1000)
                 continue
             }
+            val started = SystemClock.elapsedRealtime()
             val frame = runCatching { capture() }.onFailure { diag.error = it.toString() }.getOrNull()
             if (frame == null) {
                 // Screenshots are rate-limited and fail now and then: keep the translation up
@@ -161,7 +164,14 @@ class SeamlessTranslationService : AccessibilityService() {
             runCatching { process(frame) }.onFailure { Log.w(TAG, "frame", it) }
             frame.bitmap.recycle()
             // Android 11-13 must hide the layer to look under it: do that rarely while it is up.
-            delay(if (!passive && canvas?.hasLabels == true) SLOW_INTERVAL_MS else INTERVAL_MS)
+            // Otherwise read again as soon as the system allows another screenshot: the time spent
+            // reading this frame counts towards the wait.
+            if (!passive) {
+                delay(if (canvas?.hasLabels == true) SLOW_INTERVAL_MS else INTERVAL_MS)
+            } else {
+                val sinceShot = SystemClock.elapsedRealtime() - maxOf(started, lastCaptureAt)
+                delay((SHOT_GAP_MS - sinceShot).coerceIn(MIN_PAUSE_MS, SHOT_GAP_MS))
+            }
         }
     }
 
@@ -197,14 +207,18 @@ class SeamlessTranslationService : AccessibilityService() {
         if (shown.isNotEmpty()) {
             val (still, moved) = withContext(Dispatchers.Default) { shown.partition { unchanged(it, frame) } }
             if (moved.isNotEmpty()) {
+                // Read the new text in this same round (a new speaker, a new line), not the next.
                 shown = still
                 canvas?.show(still.map { it.label })
                 lastThumb = null
-                return
             }
         }
         val diff = FrameTools.frameDiff(lastThumb, thumb)
-        if (diff <= 4) return
+        if (diff <= 4) {
+            // Reading a line takes time: a still screen with the story up keeps the scene going.
+            if (shown.any { it.story }) translator.keepScene()
+            return
+        }
         lastThumb = thumb
 
         val text = recognize(frame.bitmap) ?: return
@@ -265,21 +279,29 @@ class SeamlessTranslationService : AccessibilityService() {
             // Dialogue first; a name or caption that would cover an already placed label is dropped.
             val placed = ArrayList<Shown>()
             for (r in accepted) {
-                val l = paint(r, frame, dialogueLh)
-                if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) continue
+                val reused = reusable(r, frame)
+                val l = reused ?: paint(r, frame, dialogueLh)
+                if (reused != null) newPlans[r.text] = r.source.bounds to reused.plan
+                if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) {
+                    if (reused == null) l.patch.recycle()
+                    continue
+                }
                 // Short labels (names, topic titles) sit in lists that scroll on their own; story
                 // and note text is followed by the whole-screen motion check instead.
                 val watched = !r.storyLine || r.note
                 val sig = signature(r.source.bounds, frame)
-                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, r.storyLine && !r.note, sig, 0)
+                // Names and captions, like story lines, are kept through a missed reading while
+                // the game's text under them is unchanged.
+                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, r.storyLine && !r.note, sig, 0, fresh = reused == null, keep = true)
             }
             // A reading that missed a line still on screen (animation over the text, OCR hiccup):
             // keep its translation while the game's text under it is unchanged, a few times at most.
             for (old in shown) {
-                if (!old.story || old.misses >= MAX_MISSES) continue
+                if (!old.keep || old.misses >= MAX_MISSES) continue
                 if (placed.any { overlaps(it.label.plan.bounds, old.label.plan.bounds) }) continue
                 if (FrameTools.signatureDiff(old.keepSig, signature(old.source, frame)) > 14) continue
-                placed += Shown(old.label, old.source, old.sig, old.text, true, old.keepSig, old.misses + 1)
+                placed += Shown(old.label, old.source, old.sig, old.text, old.story, old.keepSig, old.misses + 1, fresh = false, keep = true)
+                lastPlans[old.text]?.let { newPlans.putIfAbsent(old.text, it) }
             }
             lastPlans.clear(); lastPlans.putAll(newPlans)
             placed
@@ -287,7 +309,8 @@ class SeamlessTranslationService : AccessibilityService() {
         // Reading the screen takes a moment: if a list moved meanwhile, labels painted from the
         // old frame would sit on the wrong rows. Check against a fresh frame before showing.
         var ready: List<Shown> = labels
-        if (passive && labels.any { it.sig != null }) {
+        // (Only when the system allows another screenshot yet: a refused one costs a whole slot.)
+        if (passive && labels.any { it.sig != null && it.fresh } && SystemClock.elapsedRealtime() - lastCaptureAt >= SHOT_GAP_MS) {
             val fresh = runCatching { capture() }.getOrNull()
             if (fresh != null) {
                 ready = withContext(Dispatchers.Default) { labels.filter { unchanged(it, fresh) } }
@@ -296,6 +319,8 @@ class SeamlessTranslationService : AccessibilityService() {
             }
         }
         labels.filter { it !in ready && shown.none { s -> s.label === it.label } }.forEach { it.label.patch.recycle() }
+        // The screen may have been cleared meanwhile (the game left): never show a freed patch.
+        ready = ready.filter { !it.label.patch.isRecycled }
         shown = ready
         canvas?.show(ready.map { it.label })
     }
@@ -309,6 +334,10 @@ class SeamlessTranslationService : AccessibilityService() {
         val story: Boolean = false,
         val keepSig: IntArray = IntArray(0),
         val misses: Int = 0,
+        /** Painted from this frame (not kept from the last one). */
+        val fresh: Boolean = true,
+        /** Kept through a missed reading while the game's text under it is unchanged. */
+        val keep: Boolean = false,
     )
 
     private var pendingKey: String? = null
@@ -338,6 +367,16 @@ class SeamlessTranslationService : AccessibilityService() {
             text = text,
             color = palette.text,
         )
+    }
+
+    /**
+     * The label already on screen for this same text in the same place, when the game's text
+     * under it has not changed: kept as it is (no new patch, size or colour), so it never twitches.
+     */
+    private fun reusable(r: Replacement, frame: Frame): PaintedLabel? {
+        val old = shown.firstOrNull { it.text == r.text && near(it.source, r.source.bounds, r.source.lineHeight) } ?: return null
+        if (old.label.patch.isRecycled) return null
+        return old.label.takeIf { FrameTools.signatureDiff(old.keepSig, signature(r.source.bounds, frame)) <= 10 }
     }
 
     /** True when the two boxes share more than a quarter of the smaller one. */
@@ -391,6 +430,7 @@ class SeamlessTranslationService : AccessibilityService() {
             val window = gameWindow() ?: return null
             val bounds = Rect().also { window.getBoundsInScreen(it) }
             val id = window.id
+            lastCaptureAt = SystemClock.elapsedRealtime()
             val bmp = suspendCancellableCoroutine<Bitmap?> { cont ->
                 takeScreenshotOfWindow(id, mainExecutor, screenshotCallback { cont.resume(it) })
             } ?: return null
@@ -476,6 +516,9 @@ class SeamlessTranslationService : AccessibilityService() {
         const val GAME_PACKAGE = "com.ProjectMoon.LimbusCompany"
         private const val TAG = "SeamlessTranslation"
         private const val INTERVAL_MS = 300L
+        /** The system allows a screenshot about every 333 ms. */
+        private const val SHOT_GAP_MS = 360L
+        private const val MIN_PAUSE_MS = 20L
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
         private const val DIALOGUE_TOP = 0.6f

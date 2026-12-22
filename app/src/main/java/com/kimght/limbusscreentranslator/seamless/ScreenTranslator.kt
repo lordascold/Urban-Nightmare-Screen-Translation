@@ -53,6 +53,11 @@ class ScreenTranslator @Inject constructor(
     }
     private val labelCache = HashMap<String, Pair<String, LineMatch>?>()
 
+    /** The story is still on screen (the frame did not change): the scene goes on. */
+    fun keepScene(now: Long = System.currentTimeMillis()) {
+        if (now - storySeenAt <= SCENE_MS) storySeenAt = now
+    }
+
     /**
      * A visual-novel scene (not the RPG map) was seen recently: its text sits in the dialogue
      * box, which camera shakes and flashes of the scene behind it do not move.

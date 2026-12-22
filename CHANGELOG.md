@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.20.0
+**EN**
+- The translation is drawn in the game's own fonts: Mikodacs for names, places and titles, Pretendard for dialogue and notes (both with Cyrillic, SIL Open Font License; license texts in assets/fonts).
+- Faster: the screen is read again as soon as Android allows the next screenshot (about 3 times a second instead of every 0.7–0.9 s), and a new speaker or line is read in the same round instead of the next one.
+- Steadier: a line already on screen is kept exactly as drawn while the game's text under it is unchanged (no re-drawing, no twitching); names and captions survive a missed reading like dialogue; a long pause on one line no longer ends the scene.
+
+**RU**
+- Перевод рисуется шрифтами самой игры: Mikodacs для имён, мест и заголовков, Pretendard для диалогов и заметок (оба с кириллицей, лицензия SIL Open Font License; тексты лицензий в assets/fonts).
+- Быстрее: экран читается снова, как только Android разрешает следующий снимок (около 3 раз в секунду вместо раза в 0,7–0,9 с), а новый говорящий или реплика читаются в том же цикле, а не в следующем.
+- Стабильнее: уже показанная строка остаётся ровно такой же, пока текст игры под ней не изменился (без перерисовки и дёрганья); имена и подписи переживают пропущенное чтение, как и диалог; долгая пауза на одной реплике больше не обрывает сцену.
+
 ## 2.19.0
 **EN**
 - The opening lines of Canto chapters (a single line in the middle of a black screen) are translated.

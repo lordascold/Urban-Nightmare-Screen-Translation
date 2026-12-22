@@ -33,9 +33,20 @@ object LabelLayout {
     private val TIERS = floatArrayOf(0.024f, 0.029f, 0.035f, 0.042f, 0.050f, 0.060f, 0.072f, 0.088f)
     private const val GLYPH_TO_LINE = 0.80f
 
-    /** Names, titles and list entries: the game draws them bold. */
-    val uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-    val storyFace: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+    /**
+     * The game's own two fonts (as its Custom Language feature names them): Title (Mikodacs) for
+     * names, places and titles, Context (Pretendard) for dialogue and pages. Both carry Cyrillic
+     * and are under the SIL Open Font License (assets/fonts). System fonts until [init].
+     */
+    @Volatile var uiFace: Typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+        private set
+    @Volatile var storyFace: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        private set
+
+    fun init(context: android.content.Context) {
+        runCatching { Typeface.createFromAsset(context.assets, "fonts/title.ttf") }.getOrNull()?.let { uiFace = it }
+        runCatching { Typeface.createFromAsset(context.assets, "fonts/context.ttf") }.getOrNull()?.let { storyFace = it }
+    }
     private const val DIALOGUE_GLYPH = 1.0f
 
     fun tierFor(lineHeight: Int, shortSide: Int): Int {
