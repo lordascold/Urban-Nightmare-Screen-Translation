@@ -2,11 +2,11 @@
 
 ## 2.22.2
 **EN**
-- Faster on weak phones: screen pixels are read in rows instead of one by one (patches, colours and change checks), and a screen read again with the same text in the same places reuses the last answer instead of searching the strings again.
+- Lite mode is faster: a screen read again with the same text in the same places reuses the last answer instead of searching the strings again. Screen pixels are now read in rows instead of one by one (patches, colours, change checks); the result is exactly the same, only quicker, in both modes.
 - Diagnostics show the time of each stage: capture=, ocr=, find= (string search), paint=, round=.
 
 **RU**
-- Быстрее на слабых телефонах: пиксели экрана читаются строками, а не по одному (заплатки, цвета, проверка изменений), а повторно прочитанный экран с тем же текстом на тех же местах берёт прошлый ответ вместо нового поиска строк.
+- Лёгкий режим быстрее: повторно прочитанный экран с тем же текстом на тех же местах берёт прошлый ответ вместо нового поиска строк. Пиксели экрана теперь читаются строками, а не по одному (заплатки, цвета, проверка изменений) — результат тот же, только быстрее, в обоих режимах.
 - В диагностике видно время каждого этапа: capture= (снимок), ocr= (распознавание), find= (поиск строк), paint= (отрисовка), round= (весь цикл).
 
 ## 2.22.1

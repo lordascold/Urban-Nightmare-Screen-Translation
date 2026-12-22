@@ -293,7 +293,8 @@ class SeamlessTranslationService : AccessibilityService() {
         val trStart = SystemClock.elapsedRealtime()
         // The same text in the same places as last round (a page being read): the same answer.
         val readKey = blocks.joinToString("\u0000") { b -> b.whole.text + "@" + b.whole.bounds.left / 8 + "," + b.whole.bounds.top / 8 }
-        val same = readKey == lastReadKey && lastReplacements != null && trStart - lastTranslatedAt < REUSE_READ_MS
+        // (Lite mode only: the normal mode searches every reading, as before.)
+        val same = isLite(this) && readKey == lastReadKey && lastReplacements != null && trStart - lastTranslatedAt < REUSE_READ_MS
         val replacements = if (same) {
             if (lastReplacements!!.any { it.storyLine }) translator.keepScene()
             lastReplacements!!
