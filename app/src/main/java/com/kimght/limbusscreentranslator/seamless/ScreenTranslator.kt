@@ -26,6 +26,8 @@ data class Replacement(
      * only once two readings in a row agree: animations (shakes, flashes) garble single frames.
      */
     val sure: Boolean = true,
+    /** The Identity / E.G.O screens (version 3): their own sizes and colours. */
+    val info: Boolean = false,
 )
 
 /**
@@ -495,22 +497,29 @@ class ScreenTranslator @Inject constructor(
      * ZAYIN...ALEPH). Pop-ups over it (passives, a status effect) keep the mode for a while.
      */
     private fun infoScreen(lines: List<OcrText>, now: Long): Boolean {
-        val words = lines.map { TextNormalizer.normalize(it.text) }.toSet()
-        val tabs = INFO_TABS.count { it in words }
-        val grades = EGO_GRADES.count { it in words }
-        val ego = "sanity cost" in words && "threadspin" in words
-        // Grade names alone also show in battle: only with the screen's own tabs or E.G.O header.
-        if (tabs >= 3 || ego || (grades >= 3 && tabs >= 2)) infoSeenAt = now
+        // OCR may join the tabs into one line: count tab names in lines made of tab names only.
+        val norms = lines.map { TextNormalizer.normalize(it.text) }
+        val tabLines = norms.filter { n -> n.isNotEmpty() && n.split(' ').all { it in TAB_WORDS } }
+        val all = " " + tabLines.joinToString(" ") + " "
+        val tabs = INFO_TABS.count { " $it " in all }
+        val ego = norms.any { it.startsWith("sanity cost") } && norms.any { it.startsWith("threadspin") }
+        val identity = norms.any { it.startsWith("level up") } && norms.any { it == "uptie" }
+        if (tabs >= 3 || ego || identity) infoSeenAt = now
         return now - infoSeenAt <= INFO_MS
     }
 
     private suspend fun info(active: String, lines: List<OcrText>): List<Replacement> {
         val out = ArrayList<Replacement>()
-        val rows = lines.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+        // Keyword icons inside a sentence cut it into pieces: whole rows are tried first, then
+        // the pieces on their own ("Dimensional Slice" beside "x3").
+        val joined = joinRows(lines)
+        val rows = (joined + lines).distinct().sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }, { -it.bounds.width() }))
         val used = HashSet<OcrText>()
+        val taken = ArrayList<Rect>()
+        fun free(t: OcrText) = t !in used && taken.none { covers(it, t.bounds) || covers(t.bounds, it) }
         val keywords = strings.infoKeywords(active)
         for ((i, first) in rows.withIndex()) {
-            if (first in used) continue
+            if (!free(first)) continue
             // A description wraps: try this row alone and with the rows that continue it below.
             val group = arrayListOf(first)
             var best: Triple<List<OcrText>, Pair<String, LineMatch>, Boolean>? = null
@@ -531,20 +540,53 @@ class ScreenTranslator @Inject constructor(
                     break
                 }
                 val last = group.last()
-                val next = rows.drop(k + 1).firstOrNull { it !in used && it !in group && continues(last, first, it) } ?: break
+                val next = rows.drop(k + 1).firstOrNull { free(it) && it !in group && continues(last, first, it) } ?: break
                 k = rows.indexOf(next)
                 group += next
             }
             val (pieces, hit, short) = best ?: continue
             used += pieces
+            pieces.forEach { taken += it.bounds }
             val bounds = Rect(pieces[0].bounds).apply { pieces.forEach { union(it.bounds) } }
             val lh = pieces.map { it.lineHeight }.sorted()[pieces.size / 2]
             val source = OcrText(pieces.joinToString(" ") { it.text }, bounds, lh, pieces.size)
             val text = fillNumbers(StringRepository.expandInfoKeywords(hit.first, keywords), source.text)
             // Descriptions wrap and stay left-aligned; names, buttons and tabs keep one line.
-            out += if (short) Replacement(source, text, false) else Replacement(source, text, false, storyLine = true, note = true)
+            out += if (short) Replacement(source, text.replace('\n', ' '), false, info = true)
+            else Replacement(source, text, false, storyLine = true, note = true, info = true)
         }
         return out
+    }
+
+    /** Pieces of one row that stand close together (split by an icon) joined left to right. */
+    private fun joinRows(lines: List<OcrText>): List<OcrText> {
+        val out = ArrayList<OcrText>()
+        val left = lines.sortedBy { it.bounds.left }.toMutableList()
+        while (left.isNotEmpty()) {
+            var row = left.removeAt(0)
+            var grew = true
+            while (grew) {
+                grew = false
+                val lh = row.lineHeight.coerceAtLeast(1)
+                val next = left.firstOrNull { o ->
+                    val overlap = minOf(row.bounds.bottom, o.bounds.bottom) - maxOf(row.bounds.top, o.bounds.top)
+                    overlap * 2 >= minOf(row.bounds.height(), o.bounds.height()) &&
+                        o.bounds.left - row.bounds.right in -lh / 2..lh * 5 / 2
+                } ?: break
+                left.remove(next)
+                row = OcrText(row.text + " " + next.text, Rect(row.bounds).apply { union(next.bounds) }, maxOf(row.lineHeight, next.lineHeight), 1)
+                grew = true
+            }
+            out += row
+        }
+        return out
+    }
+
+    /** More than a third of [b] lies inside [a]. */
+    private fun covers(a: Rect, b: Rect): Boolean {
+        val i = Rect()
+        if (!i.setIntersect(a, b)) return false
+        return i.width() * i.height() * 3 > b.width() * b.height()
     }
 
     /** [next] is the row under [last] in the same column ([first] is where the text starts). */
@@ -653,7 +695,7 @@ class ScreenTranslator @Inject constructor(
             "yi sang", "faust", "don quixote", "ryoshu", "meursault", "hong lu", "heathcliff",
             "ishmael", "rodion", "sinclair", "outis", "gregor", "dante",
         )
-        private val EGO_GRADES = listOf("zayin", "teth", "he", "waw", "aleph")
+        private val TAB_WORDS = setOf("summary", "skill", "e", "g", "o", "ego", "sanity")
         private val INFO_RANK = listOf(
             "Personalities", "Egos", "Skills", "Passive", "MainUIText", "ResistText", "PanicInfo",
             "Bufs", "BattleKeywords", "MentalCondition", "BattleUIText",

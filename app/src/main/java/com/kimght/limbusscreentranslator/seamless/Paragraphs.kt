@@ -94,4 +94,27 @@ object Paragraphs {
     )
 
     private fun union(parts: List<OcrText>) = Rect(parts[0].bounds).apply { parts.forEach { union(it.bounds) } }
+
+    /**
+     * Words of one OCR line ([words]: text and box) cut into pieces wherever the gap between two
+     * words is wider than 1.5 line heights. Icons inside a sentence leave smaller gaps.
+     */
+    fun splitAtGaps(words: List<Pair<String, Rect>>, lineHeight: Int): List<Pair<String, Rect>> {
+        val sorted = words.sortedBy { it.second.left }
+        val out = ArrayList<Pair<String, Rect>>()
+        var text = StringBuilder(sorted[0].first)
+        var box = Rect(sorted[0].second)
+        for ((t, r) in sorted.drop(1)) {
+            if (r.left - box.right > lineHeight * 3 / 2) {
+                out += text.toString() to box
+                text = StringBuilder(t)
+                box = Rect(r)
+            } else {
+                text.append(' ').append(t)
+                box.union(r)
+            }
+        }
+        out += text.toString() to box
+        return out
+    }
 }

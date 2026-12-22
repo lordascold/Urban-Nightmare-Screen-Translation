@@ -210,13 +210,18 @@ class SeamlessTranslationService : AccessibilityService() {
         val text = recognize(frame.bitmap) ?: return
         val blocks = text.textBlocks.mapNotNull { b ->
             val box = b.boundingBox ?: return@mapNotNull null
-            val lines = b.lines.mapNotNull { l ->
-                val lb = l.boundingBox ?: return@mapNotNull null
-                OcrText(l.text, toScreen(lb, frame), (lb.height() / frame.sy).roundToInt(), 1)
+            // A row of separate buttons or tabs ("Summary  Skill  E.G.O  Sanity") can come back as
+            // one line: cut it where the words stand far apart.
+            val lines = b.lines.flatMap { l ->
+                val lb = l.boundingBox ?: return@flatMap emptyList()
+                val words = l.elements.mapNotNull { e -> e.boundingBox?.let { e.text to it } }
+                val split = if (words.size > 1 && words.size == l.elements.size) Paragraphs.splitAtGaps(words, lb.height()) else emptyList()
+                val pieces = if (split.size > 1) split else listOf(l.text to lb)
+                pieces.map { (t, r) -> OcrText(t, toScreen(r, frame), (lb.height() / frame.sy).roundToInt(), 1) }
             }
             val heights = lines.map { it.lineHeight }.sorted()
             val lh = if (heights.isEmpty()) (box.height() / frame.sy).roundToInt() else heights[heights.size / 2]
-            OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, lines.size.coerceAtLeast(1)), lines)
+            OcrBlock(OcrText(b.text.replace('\n', ' '), toScreen(box, frame), lh, b.lines.size.coerceAtLeast(1)), lines)
         }
         // The game's start-up warning: it was started again. If not from the launcher just now,
         // a launcher-only session is over.
@@ -269,9 +274,11 @@ class SeamlessTranslationService : AccessibilityService() {
                 if (placed.any { overlaps(it.label.plan.bounds, l.plan.bounds) }) continue
                 // Short labels (names, topic titles) sit in lists that scroll on their own; story
                 // and note text is followed by the whole-screen motion check instead.
-                val watched = !r.storyLine || r.note
+                // The Identity / E.G.O screens do not scroll under their labels, but their banners
+                // shimmer: those labels are kept through a missed reading like story lines.
+                val watched = !r.storyLine || (r.note && !r.info)
                 val sig = signature(r.source.bounds, frame)
-                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, r.storyLine && !r.note, sig, 0)
+                placed += Shown(l, r.source.bounds, if (watched) sig else null, r.text, (r.storyLine && !r.note) || r.info, sig, 0)
             }
             // A reading that missed a line still on screen (animation over the text, OCR hiccup):
             // keep its translation while the game's text under it is unchanged, a few times at most.
@@ -328,7 +335,7 @@ class SeamlessTranslationService : AccessibilityService() {
         // Same text in (almost) the same place as last frame: keep its exact box and size,
         // so OCR jitter never makes labels twitch.
         val previous = lastPlans[r.text]?.takeIf { (src, _) -> near(src, r.source.bounds, r.source.lineHeight) }
-        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, if (r.note || !r.storyLine) null else dialogueLh, r.storyLine, r.note)
+        val plan = previous?.second ?: LabelLayout.plan(r.source, text, frame.screen, if (r.note || !r.storyLine) null else dialogueLh, r.storyLine, r.note, r.info)
         newPlans[r.text] = r.source.bounds to plan
         val textBox = toBitmap(r.source.bounds, frame)
         val palette = FrameTools.palette(frame.bitmap, FrameTools.clampRect(textBox, frame.bitmap.width, frame.bitmap.height))
@@ -336,7 +343,8 @@ class SeamlessTranslationService : AccessibilityService() {
             plan = plan,
             patch = FrameTools.inpaint(frame.bitmap, toBitmap(plan.bounds, frame)),
             text = text,
-            color = palette.text,
+            // Skill and passive text mixes colours (keywords): the plain text colour reads best.
+            color = if (r.info && r.storyLine) INFO_TEXT else palette.text,
         )
     }
 
@@ -478,6 +486,7 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val INTERVAL_MS = 300L
         private const val SLOW_INTERVAL_MS = 1200L
         private const val MOTION_SHARE = 0.18f
+        private const val INFO_TEXT = 0xFFE8E3D8.toInt()
         private const val DIALOGUE_TOP = 0.6f
         private const val DIALOGUE_MOTION_SHARE = 0.45f
         private const val MAX_MISSES = 3

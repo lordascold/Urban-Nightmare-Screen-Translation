@@ -356,7 +356,8 @@ class ScreenTranslatorTest {
                 block(line("[On Use] Consume 2 Charge Count to gain Coin Power +1", 1035, 625, 1705, 655)),
                 block(
                     line("[On Hit] Gain +6 Charge Count (once per Skill)", 1104, 685, 1678, 715),
-                    line("[On Hit] Inflict 1 Rupture", 1104, 717, 1412, 747),
+                    line("[On Hit] Inflict 1", 1104, 717, 1290, 747),
+                    line("Rupture", 1319, 717, 1412, 747),
                     line("[On Hit] Consume 1 Dimensional Castaway to Reuse this", 1104, 748, 1797, 778),
                     line("Coin (once per Skill)", 1104, 780, 1340, 810),
                 ),
@@ -369,6 +370,18 @@ class ScreenTranslatorTest {
         assertEquals("Пассивки", byText["Passives"])
         assertEquals("Атака 1", byText["Skill1"])
         assertTrue(byText.toString(), byText.values.any { "Наносит 1 Разрыв" in it })
+        assertTrue(byText.toString(), byText.keys.none { it == "Rupture" })
+
+        // OCR joined the tabs into one line and cut "Level Up" off its arrow: still this screen.
+        val joinedTabs = translator.translate(
+            listOf(
+                block(line("Summary Skill E.G.O Sanity", 1055, 296, 1718, 330)),
+                block(line("Level Up", 1458, 198, 1572, 232)), block(line("Uptie", 1712, 198, 1778, 232)),
+            ),
+            game, now = 2_000,
+        ).associate { it.source.text to it.text }
+        assertEquals("Связать", joinedTabs["Uptie"])
+        assertTrue(joinedTabs.toString(), joinedTabs.values.none { '\n' in it })
         assertEquals("Рассечение пространства", byText["Dimensional Slice"])
         assertTrue(byText.toString(), byText.keys.none { it == "Yi Sang" })
         assertTrue(byText.toString(), byText.values.any { "Разрыв измерений" in it })

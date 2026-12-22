@@ -63,7 +63,9 @@ object LabelLayout {
         dialogueLineHeight: Int?,
         storyLine: Boolean = false,
         note: Boolean = false,
+        info: Boolean = false,
     ): LabelPlan {
+        if (info) return infoPlan(source, text, screen, storyLine)
         val short = min(screen.width(), screen.height())
         // Names, titles and captions stay one line even when OCR read them as two rows.
         val dialogue = storyLine || (dialogueLineHeight != null && isDialogue(source))
@@ -155,6 +157,57 @@ object LabelLayout {
         }
         return LabelPlan(box, textSize(baseTier, short), centered, false, baseTier, padX)
     }
+
+    /**
+     * The Identity / E.G.O screens. Text keeps the game's size; Russian that is longer first
+     * takes the free room (descriptions: up to the panel's right edge; names and buttons: a
+     * little to the side away from icons), then shrinks to fit, so it never covers its
+     * neighbours or leaves the screen.
+     */
+    private fun infoPlan(source: OcrText, text: CharSequence, screen: Rect, description: Boolean): LabelPlan {
+        val lh = source.lineHeight.coerceAtLeast(4)
+        val padX = (lh * 0.2f).roundToInt()
+        val padY = (lh * 0.1f).roundToInt()
+        val box = Rect(source.bounds).apply { inset(-padX, -padY) }
+        if (description) {
+            // Skill, coin and passive text sit in the right-hand panel, free up to the resistance column.
+            val panelRight = screen.left + (screen.width() * 0.88f).roundToInt()
+            if (box.left > screen.centerX() - screen.width() / 10 && box.right < panelRight) box.right = panelRight
+            // Coin lines follow one another closely: never grow into the next one.
+            val maxH = max(box.height(), layout("Ag", lh * INFO_GLYPH, max(1, box.width() - 2 * padX), true, false).height + 2 * padY)
+            var size = lh * INFO_GLYPH
+            for (i in 0 until 12) {
+                val h = layout(text, size, box.width() - 2 * padX, true, false).height + 2 * padY
+                if (h <= maxH) break
+                size *= 0.93f
+            }
+            val h = layout(text, size, box.width() - 2 * padX, true, false).height + 2 * padY
+            val b = Rect(box).apply { bottom = top + max(box.height(), min(h, maxH)) }
+            b.intersect(screen)
+            return LabelPlan(b, size, false, true, 0, padX)
+        }
+        val centered = isCentered(source)
+        val size = lh * INFO_GLYPH
+        val w = ceil(paint(size, false).measureText(text, 0, text.length)).toInt() + 2 * padX
+        val b = Rect(box)
+        if (w > b.width()) {
+            val extra = w - b.width()
+            val rightEdge = source.bounds.right > screen.left + screen.width() * 0.85f
+            when {
+                // Titles end at the screen's edge and have an icon on their left: barely grow.
+                rightEdge -> b.left -= min(extra, box.width() / 8)
+                centered -> b.inset(-min(extra, box.width() / 2) / 2, 0)
+                else -> b.right += min(extra, box.width() / 2)
+            }
+            b.intersect(screen)
+        }
+        val avail = (b.width() - 2 * padX).coerceAtLeast(1)
+        val need = w - 2 * padX
+        val fitted = if (need > avail && need > 0) size * avail / need * 0.98f else size
+        return LabelPlan(b, fitted, centered, false, 0, padX)
+    }
+
+    private const val INFO_GLYPH = 0.95f
 
     fun paint(size: Float, dialogue: Boolean) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         textSize = size
