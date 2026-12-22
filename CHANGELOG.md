@@ -8,7 +8,6 @@ Fixes after the first phone test:
 - Labels keep the game's size; longer Russian takes free room first and then shrinks to fit. Titles no longer cover the E.G.O icon or run off the screen; the identity title is not cut after "ЭГО «LCE»::".
 - Skill, coin and passive text is drawn in one readable colour and may use the panel's full width.
 - Less flicker: a label survives a frame the OCR missed.
-- "Sanity Cost" and "Threadspin" are translated; the number next to "Sanity Cost" is no longer covered.
 
 **RU**
 Исправления после первой проверки на телефоне:
@@ -17,7 +16,6 @@ Fixes after the first phone test:
 - Надписи — в размер игры; длинный русский сначала занимает свободное место, потом уменьшается. Титулы не закрывают значок Э.Г.О и не уходят за экран; титул Идентичности не обрезается после «ЭГО «LCE»::».
 - Текст навыков, монет и пассивок — одним читаемым цветом, может занимать всю ширину панели.
 - Меньше мигания: надпись переживает кадр, который OCR пропустил.
-- «Sanity Cost» и «Threadspin» переводятся; число рядом с «Sanity Cost» больше не закрывается.
 
 ## 3.0.0-test1
 **EN**
