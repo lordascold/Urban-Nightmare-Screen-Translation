@@ -162,15 +162,22 @@ class SeamlessTranslationService : AccessibilityService() {
             }
             failedCaptures = 0
             runCatching { process(frame) }.onFailure { Log.w(TAG, "frame", it) }
+            diag.roundMs = SystemClock.elapsedRealtime() - started
+            diag.lite = isLite(this)
             frame.bitmap.recycle()
             // Android 11-13 must hide the layer to look under it: do that rarely while it is up.
             // Otherwise read again as soon as the system allows another screenshot: the time spent
             // reading this frame counts towards the wait.
+            val lite = isLite(this)
             if (!passive) {
-                delay(if (canvas?.hasLabels == true) SLOW_INTERVAL_MS else INTERVAL_MS)
+                delay(
+                    if (canvas?.hasLabels == true) (if (lite) LITE_SLOW_INTERVAL_MS else SLOW_INTERVAL_MS)
+                    else (if (lite) LITE_INTERVAL_MS else INTERVAL_MS),
+                )
             } else {
+                val gap = if (lite) LITE_SHOT_GAP_MS else SHOT_GAP_MS
                 val sinceShot = SystemClock.elapsedRealtime() - maxOf(started, lastCaptureAt)
-                delay((SHOT_GAP_MS - sinceShot).coerceIn(MIN_PAUSE_MS, SHOT_GAP_MS))
+                delay((gap - sinceShot).coerceIn(MIN_PAUSE_MS, gap))
             }
         }
     }
@@ -221,7 +228,9 @@ class SeamlessTranslationService : AccessibilityService() {
         }
         lastThumb = thumb
 
+        val ocrStart = SystemClock.elapsedRealtime()
         val text = recognize(frame.bitmap) ?: return
+        diag.ocrMs = SystemClock.elapsedRealtime() - ocrStart
         val blocks = text.textBlocks.mapNotNull { b ->
             val box = b.boundingBox ?: return@mapNotNull null
             val lines = b.lines.mapNotNull { l ->
@@ -310,7 +319,7 @@ class SeamlessTranslationService : AccessibilityService() {
         // old frame would sit on the wrong rows. Check against a fresh frame before showing.
         var ready: List<Shown> = labels
         // (Only when the system allows another screenshot yet: a refused one costs a whole slot.)
-        if (passive && labels.any { it.sig != null && it.fresh } && SystemClock.elapsedRealtime() - lastCaptureAt >= SHOT_GAP_MS) {
+        if (passive && !isLite(this) && labels.any { it.sig != null && it.fresh } && SystemClock.elapsedRealtime() - lastCaptureAt >= SHOT_GAP_MS) {
             val fresh = runCatching { capture() }.getOrNull()
             if (fresh != null) {
                 ready = withContext(Dispatchers.Default) { labels.filter { unchanged(it, fresh) } }
@@ -453,7 +462,7 @@ class SeamlessTranslationService : AccessibilityService() {
 
     private suspend fun frameOf(full: Bitmap, bounds: Rect, screen: Rect): Frame =
         withContext(Dispatchers.Default) {
-            val (small, _) = FrameTools.downscale(full)
+            val (small, _) = if (isLite(this@SeamlessTranslationService)) FrameTools.downscale(full, LITE_MAX_SIDE) else FrameTools.downscale(full)
             if (small !== full) full.recycle()
             val w = if (bounds.width() > 0) bounds.width() else screen.width()
             val h = if (bounds.height() > 0) bounds.height() else screen.height()
@@ -501,10 +510,15 @@ class SeamlessTranslationService : AccessibilityService() {
         @Volatile var error = ""
         @Volatile var packReady = true
         @Volatile var foreground = ""
+        /** Last OCR and last whole round, in ms (to compare phones). */
+        @Volatile var ocrMs = 0L
+        @Volatile var roundMs = 0L
+        @Volatile var lite = false
 
         fun summary(): String = buildString {
             append("frames=").append(frames).append(" fail=").append(captureFailures)
             append(" window=").append(window).append(" fg=").append(foreground)
+            append("\nocr=").append(ocrMs).append("ms round=").append(roundMs).append("ms lite=").append(lite)
             append("\nblocks=").append(blocks).append(" translated=").append(translated)
             if (!packReady) append(" PACK-NOT-IMPORTED")
             if (sample.isNotEmpty()) append("\nocr: \"").append(sample).append('"')
@@ -528,6 +542,13 @@ class SeamlessTranslationService : AccessibilityService() {
         private const val PREFS = "seamless"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_LAUNCHER_ONLY = "launcher_only"
+        private const val KEY_LITE = "lite"
+        // 4 GB phones report a little less than 4 GiB.
+        private const val WEAK_MEMORY_BYTES = 4_500_000_000L
+        private const val LITE_MAX_SIDE = 1280
+        private const val LITE_SHOT_GAP_MS = 700L
+        private const val LITE_INTERVAL_MS = 600L
+        private const val LITE_SLOW_INTERVAL_MS = 1800L
         private const val KEY_SESSION_AT = "session_at"
         private const val SESSION_AWAY_MS = 3 * 60_000L
         private const val SESSION_START_GRACE_MS = 120_000L
@@ -548,6 +569,29 @@ class SeamlessTranslationService : AccessibilityService() {
 
         fun setEnabled(context: Context, enabled: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        }
+
+        /**
+         * Lite mode for weak phones (e.g. Galaxy A05): smaller frames for OCR, fewer screenshots,
+         * no second check frame. On by default when the phone has little memory or few fast cores.
+         */
+        fun isLite(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_LITE, isWeakDevice(context))
+
+        fun setLite(context: Context, value: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LITE, value).apply()
+        }
+
+        /** 4 GB of memory or less, or the system calls the phone low-memory. */
+        @Volatile private var weak: Boolean? = null
+
+        fun isWeakDevice(context: Context): Boolean = weak ?: measureWeak(context).also { weak = it }
+
+        private fun measureWeak(context: Context): Boolean {
+            val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return false
+            if (am.isLowRamDevice) return true
+            val info = android.app.ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+            return info.totalMem in 1..WEAK_MEMORY_BYTES
         }
 
         /** Translate only in a game started from this app (its "Play" button, shortcut or tile). */

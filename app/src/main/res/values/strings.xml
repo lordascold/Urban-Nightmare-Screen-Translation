@@ -124,6 +124,8 @@
     <string name="seamless_title">Translate inside the game</string>
     <string name="seamless_description">Recognises story text on the game screen (Cantos, Intervallos, Identity stories: dialogue, speaker names, places) and repaints it in place with the active pack\'s translation, in the game\'s colours. Menus and battle stay as they are. The game itself is not modified.</string>
     <string name="seamless_launcher_only">Only when started from Urban Nightmare</string>
+    <string name="seamless_lite">Lite mode (weak phones)</string>
+    <string name="seamless_lite_hint">For phones like the Galaxy A05: reads the screen about every 0.7 s in a smaller picture, so the game keeps its frame rate and the phone stays cooler. The translation appears a little later. Turned on by itself on phones with 4 GB of memory or less.</string>
     <string name="seamless_launcher_only_hint">Translate only a game started with "Play with translation", the shortcut or the tile. A game opened from the home screen stays in English. The session ends when the game is restarted or left in the background for 3 minutes.</string>
     <string name="seamless_status_on">● Service is on</string>
     <string name="seamless_status_off">○ Service is off: enable \"Limbus built-in translation\" in Accessibility</string>

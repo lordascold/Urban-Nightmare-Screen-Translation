@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.21.0
+**EN**
+- Lite mode for weak phones (e.g. Samsung Galaxy A05): the screen is read about every 0.7 s in a smaller picture (1280 px), without the second check frame, so the game keeps its frame rate. Turns itself on for phones with 4 GB of memory or less; a switch in Settings turns it on or off.
+- Settings diagnostics show the time of the last text recognition and of the whole round (ocr= / round=), and whether Lite mode is on, to compare phones.
+
+**RU**
+- Лёгкий режим для слабых телефонов (например, Samsung Galaxy A05): экран читается примерно раз в 0,7 с в уменьшенном виде (1280 px), без второго проверочного снимка, поэтому игра не теряет кадры. Включается сам на телефонах с памятью 4 ГБ и меньше; переключатель в Настройках.
+- В диагностике в Настройках видно время последнего распознавания текста и всего цикла (ocr= / round=) и включён ли лёгкий режим — чтобы сравнивать телефоны.
+
 ## 2.20.0
 **EN**
 - The translation is drawn in the game's own fonts: Mikodacs for names, places and titles, Pretendard for dialogue and notes (both with Cyrillic, SIL Open Font License; license texts in assets/fonts).
