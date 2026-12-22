@@ -318,4 +318,152 @@ class ScreenTranslatorTest {
         )
         assertTrue("machine: ${machine.map { it.text }}", machine.any { it.text.startsWith("Покончить с собой") })
     }
+    @Test
+    fun identityScreen() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val key = PackKey.of("test", "info")
+        val sample = File(javaClass.classLoader!!.getResource("seamless/ru_info.zip").toURI())
+        ZipFile(sample).use { strings.storePack(key, it, "localize/") }
+        val dir = Files.createTempDirectory("ds").toFile()
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(dir, "s.preferences_pb") })
+        settings.setActiveLocalizationId(key)
+        val translator = ScreenTranslator(strings, settings)
+        val game = Rect(0, 0, 2000, 923)
+        fun line(text: String, l: Int, t: Int, r: Int, b: Int) = OcrText(text, Rect(l, t, r, b), b - t, 1)
+        fun block(vararg ls: OcrText) = OcrBlock(
+            OcrText(ls.joinToString(" ") { it.text }, Rect(ls[0].bounds).apply { ls.forEach { union(it.bounds) } }, ls[0].lineHeight, ls.size),
+            ls.toList(),
+        )
+
+        // Screenshot 132642: the Skill tab of Yi Sang's "LCE E.G.O:: Dimension Shredder".
+        val tabs = listOf(
+            block(line("Summary", 1055, 296, 1180, 330)), block(line("Skill", 1272, 298, 1335, 330)),
+            block(line("E.G.O", 1457, 298, 1522, 330)), block(line("Sanity", 1630, 296, 1718, 330)),
+        )
+        val shown = translator.translate(
+            tabs + listOf(
+                block(line("Yi Sang", 1030, 40, 1290, 90)),
+                block(line("LCE E.G.O:: Dimension Shredder", 1145, 88, 1860, 140)),
+                block(line("Level Up", 1458, 198, 1572, 232)),
+                block(line("Uptie", 1712, 198, 1778, 232)),
+                block(line("Passives", 866, 452, 990, 486)),
+                block(line("Skill1", 1110, 390, 1165, 412)),
+                block(line("Defense", 1718, 390, 1805, 412)),
+                block(line("Atk Weight", 1318, 560, 1418, 582)),
+                block(line("Dimensional Slice", 1210, 500, 1445, 532)),
+                block(line("[On Use] Consume 2 Charge Count to gain Coin Power +1", 1035, 625, 1705, 655)),
+                block(
+                    line("[On Hit] Gain +6 Charge Count (once per Skill)", 1104, 685, 1678, 715),
+                    line("[On Hit] Inflict 1 Rupture", 1104, 717, 1412, 747),
+                    line("[On Hit] Consume 1 Dimensional Castaway to Reuse this", 1104, 748, 1797, 778),
+                    line("Coin (once per Skill)", 1104, 780, 1340, 810),
+                ),
+            ),
+            game, now = 1_000,
+        )
+        val byText = shown.associate { it.source.text to it.text }
+        println("INFO " + byText)
+        assertEquals("Вкратце", byText["Summary"])
+        assertEquals("Пассивки", byText["Passives"])
+        assertEquals("Атака 1", byText["Skill1"])
+        assertTrue(byText.toString(), byText.values.any { "Наносит 1 Разрыв" in it })
+        assertEquals("Рассечение пространства", byText["Dimensional Slice"])
+        assertTrue(byText.toString(), byText.keys.none { it == "Yi Sang" })
+        assertTrue(byText.toString(), byText.values.any { "Разрыв измерений" in it })
+        assertTrue(byText.toString(), byText.values.any { it.startsWith("[При использовании] Тратит 2 единицы счётчика своего Заряда") })
+        val reuse = shown.firstOrNull { "Пространственный выброс" in it.text }
+        assertTrue(byText.toString(), reuse != null && reuse.source.lineCount == 2)
+
+        // The story is untouched by these strings, and the mode ends once the screen is gone.
+        val later = translator.translate(listOf(block(line("Dimensional Slice", 1210, 500, 1445, 532))), game, now = 30_000)
+        assertTrue(later.toString(), later.isEmpty())
+    }
+    @Test
+    fun egoSanityAndStatusPopup() = runTest(timeout = 5.minutes) {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val strings = StringRepository(context)
+        strings.ensureEnglish()
+        val key = PackKey.of("test", "info2")
+        val sample = File(javaClass.classLoader!!.getResource("seamless/ru_info.zip").toURI())
+        ZipFile(sample).use { strings.storePack(key, it, "localize/") }
+        val dir = Files.createTempDirectory("ds").toFile()
+        val settings = SettingsRepository(PreferenceDataStoreFactory.create { File(dir, "s.preferences_pb") })
+        settings.setActiveLocalizationId(key)
+        val translator = ScreenTranslator(strings, settings)
+        val game = Rect(0, 0, 2000, 923)
+        fun line(text: String, l: Int, t: Int, r: Int, b: Int) = OcrText(text, Rect(l, t, r, b), b - t, 1)
+        fun one(text: String, l: Int, t: Int, r: Int, b: Int) = OcrBlock(line(text, l, t, r, b), listOf(line(text, l, t, r, b)))
+        fun many(vararg ls: OcrText) = OcrBlock(
+            OcrText(ls.joinToString(" ") { it.text }, Rect(ls[0].bounds).apply { ls.forEach { union(it.bounds) } }, ls[0].lineHeight, ls.size),
+            ls.toList(),
+        )
+        val tabs = listOf(
+            one("Summary", 1055, 296, 1180, 330), one("Skill", 1272, 298, 1335, 330),
+            one("E.G.O", 1457, 298, 1522, 330), one("Sanity", 1630, 296, 1718, 330),
+        )
+
+        // Screenshot 132654: Wishing Cairn's Corrosion.
+        val corrosion = translator.translate(
+            tabs + listOf(
+                one("Wishing Cairn", 1605, 92, 1860, 130),
+                one("Sanity Cost", 1398, 198, 1548, 228), one("Threadspin", 1690, 200, 1808, 228),
+                one("Awakening", 856, 452, 1000, 482), one("Corrosion", 862, 536, 996, 566),
+                one("Ineff.", 536, 682, 588, 706), one("Fatal", 782, 682, 836, 706),
+                many(line("[Indiscriminate]", 1035, 625, 1210, 653), line("Targets randomly", 1035, 662, 1234, 690)),
+                many(line("[On Hit] Inflict 1 Sloth Fragility", 1104, 722, 1480, 752), line("[Heads Hit] Inflict 2 Paralyze", 1104, 754, 1467, 784)),
+            ),
+            game, now = 1_000,
+        ).associate { it.source.text to it.text }
+        println("EGO $corrosion")
+        assertEquals("Камни желаний", corrosion["Wishing Cairn"])
+        assertEquals("Коррозия", corrosion["Corrosion"])
+        assertEquals("Пробуждение", corrosion["Awakening"])
+        assertTrue(corrosion.toString(), corrosion.values.any { "Случайная цель" in it })
+        assertTrue(corrosion.toString(), corrosion.values.any { "Уязвимость к Лености" in it })
+        assertTrue(corrosion.toString(), corrosion.values.any { "Паралича" in it })
+
+        // Screenshot 132656: the Sanity tab.
+        val sanity = translator.translate(
+            tabs + listOf(
+                one("Panic Types", 1050, 406, 1198, 436),
+                many(line("·Panic Effects", 1225, 467, 1375, 495), line("Does not act for this turn.", 1225, 504, 1498, 532)),
+                one("Panic", 1080, 612, 1166, 644),
+                one("Base factors increasing Sanity", 1048, 716, 1400, 744),
+                many(
+                    line("·Increases after winning a Clash based on the Clash count", 1032, 776, 1678, 806),
+                    line("(Base Value is 10, raised by 20% per Clash count after 1)", 1032, 812, 1620, 842),
+                ),
+            ),
+            game, now = 2_000,
+        ).associate { it.source.text to it.text }
+        println("SANITY $sanity")
+        assertTrue(sanity.toString(), sanity.values.any { "Не действует" in it })
+        assertTrue(sanity.toString(), sanity.values.any { "Базовое количество: 10, увеличивается на 20%" in it })
+
+        // Screenshot 132646: the Charge pop-up over the passives.
+        val popup = translator.translate(
+            tabs + listOf(
+                one("Charge", 1270, 414, 1372, 444),
+                many(
+                    line("Resource used by certain skills for", 1241, 460, 1603, 488),
+                    line("additional effects. Its Count can go up to", 1241, 492, 1669, 520),
+                    line("20. Count lowers by 1 at the end of each", 1241, 524, 1665, 552),
+                    line("turn.", 1241, 556, 1290, 584),
+                ),
+                one("Open Alley", 1062, 532, 1186, 560),
+                many(
+                    line("When another ally's Skill hits an enemy: At Attack End, consume 1", 1043, 697, 1771, 727),
+                    line("Dimensional Castaway to activate \"Dimensional Slice\" against the said", 1068, 733, 1852, 763),
+                    line("target; then, gain 1 Quadricolor Dimensions", 1043, 770, 1549, 800),
+                ),
+            ),
+            game, now = 3_000,
+        ).associate { it.source.text to it.text }
+        println("POPUP $popup")
+        assertEquals("Заряд", popup["Charge"])
+        assertEquals("Открытая аллея", popup["Open Alley"])
+        assertTrue(popup.toString(), popup.values.any { it.startsWith("Максимальный счётчик: 20") })
+    }
 }

@@ -79,12 +79,13 @@ class ScreenTranslator @Inject constructor(
     ): List<Replacement> {
         val active = settings.settings.first().activeLocalizationId ?: return emptyList()
         if (cacheKey != active) {
-            cache.clear(); labelCache.clear(); cacheKey = active; lastStory = null
+            cache.clear(); labelCache.clear(); infoCache.clear(); cacheKey = active; lastStory = null
             storySeenAt = Long.MIN_VALUE / 2
         }
         val zones = Zones(area)
         val lines = blocks.flatMap { b -> b.lines.ifEmpty { listOf(b.whole) } }
         notes(active, lines, area, now)?.let { return it }
+        if (infoScreen(lines, now)) return info(active, lines)
         // The story log (scrollable list of past lines): entries sit anywhere on screen, names
         // under portraits are tiny and stay as they are.
         val logScreen = lines.any { TextNormalizer.normalize(it.text) == "log" && it.bounds.top < area.top + area.height() / 5 } &&
@@ -455,10 +456,11 @@ class ScreenTranslator @Inject constructor(
     }
 
     /** Sentences: fuzzy + typewriter-prefix matching, preferring the next line of the scene. */
-    private suspend fun fuzzy(active: String, norm: String): Pair<String, LineMatch>? {
+    private suspend fun fuzzy(active: String, norm: String, info: Boolean = false): Pair<String, LineMatch>? {
         val terms = TextNormalizer.searchTerms(norm)
         if (terms.isEmpty()) return null
-        val cands = retrieve(terms)
+        // Story and the Identity screens never borrow each other's strings.
+        val cands = retrieve(terms) { StringRepository.isInfo(it.path.substringBefore('|')) == info }
         val scored = cands.mapNotNull { LineMatcher.score(norm, it, lastStory) }
             .filter { it.score >= LineMatcher.ACCEPT_SCORE }
             .sortedByDescending { it.score }
@@ -469,16 +471,165 @@ class ScreenTranslator @Inject constructor(
      * Candidate strings: all search words present (AND); with OCR typos, any two of the most
      * distinctive words; as a last resort any word. FTS returns rows unranked, so narrow first.
      */
-    private suspend fun retrieve(terms: List<String>): List<ReferenceCandidate> {
-        val all = strings.searchEnglish(terms.joinToString(" "), 200)
+    private suspend fun retrieve(terms: List<String>, keep: (ReferenceCandidate) -> Boolean): List<ReferenceCandidate> {
+        val all = strings.searchEnglish(terms.joinToString(" "), 400).filter(keep)
         if (all.isNotEmpty()) return all
         val out = LinkedHashMap<String, ReferenceCandidate>()
         val top = terms.take(4)
         for (i in top.indices) for (j in i + 1 until top.size) {
-            for (c in strings.searchEnglish("${top[i]} ${top[j]}", 80)) out.putIfAbsent(c.path, c)
+            for (c in strings.searchEnglish("${top[i]} ${top[j]}", 160)) if (keep(c)) out.putIfAbsent(c.path, c)
         }
         if (out.isNotEmpty()) return out.values.toList()
-        return strings.searchEnglish(terms.joinToString(" OR "), 150)
+        return strings.searchEnglish(terms.joinToString(" OR "), 300).filter(keep)
+    }
+
+    // ---- Version 3 (test): the Identity and E.G.O screens -------------------------------------
+
+    private var infoSeenAt = Long.MIN_VALUE / 2
+    private val infoCache = object : LinkedHashMap<String, Pair<String, LineMatch>?>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<String, LineMatch>?>) = size > 800
+    }
+
+    /**
+     * The Identity screen (tabs Summary / Skill / E.G.O / Sanity) or an E.G.O list (grades
+     * ZAYIN...ALEPH). Pop-ups over it (passives, a status effect) keep the mode for a while.
+     */
+    private fun infoScreen(lines: List<OcrText>, now: Long): Boolean {
+        val words = lines.map { TextNormalizer.normalize(it.text) }.toSet()
+        val tabs = INFO_TABS.count { it in words }
+        val grades = EGO_GRADES.count { it in words }
+        val ego = "sanity cost" in words && "threadspin" in words
+        // Grade names alone also show in battle: only with the screen's own tabs or E.G.O header.
+        if (tabs >= 3 || ego || (grades >= 3 && tabs >= 2)) infoSeenAt = now
+        return now - infoSeenAt <= INFO_MS
+    }
+
+    private suspend fun info(active: String, lines: List<OcrText>): List<Replacement> {
+        val out = ArrayList<Replacement>()
+        val rows = lines.sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
+        val used = HashSet<OcrText>()
+        val keywords = strings.infoKeywords(active)
+        for ((i, first) in rows.withIndex()) {
+            if (first in used) continue
+            // A description wraps: try this row alone and with the rows that continue it below.
+            val group = arrayListOf(first)
+            var best: Triple<List<OcrText>, Pair<String, LineMatch>, Boolean>? = null
+            var k = i
+            var misses = 0
+            while (group.size <= 8) {
+                val text = group.joinToString(" ") { it.text }
+                val norm = TextNormalizer.normalize(text)
+                // One short row: a name, button or tab (else a short description such as
+                // "Targets randomly"); several rows: a description.
+                val short = group.size == 1 && norm.split(' ').size <= 4
+                val label = if (short) infoLabel(active, norm) else null
+                val hit = if (norm in SINNERS || norm.count { it in 'a'..'z' } < 3) null else label ?: infoLine(active, norm)
+                if (hit != null && (best == null || hit.second.score >= best.second.second.score - 0.01)) {
+                    best = Triple(group.toList(), hit, label != null)
+                    misses = 0
+                } else if (best != null && ++misses >= 2) {
+                    break
+                }
+                val last = group.last()
+                val next = rows.drop(k + 1).firstOrNull { it !in used && it !in group && continues(last, first, it) } ?: break
+                k = rows.indexOf(next)
+                group += next
+            }
+            val (pieces, hit, short) = best ?: continue
+            used += pieces
+            val bounds = Rect(pieces[0].bounds).apply { pieces.forEach { union(it.bounds) } }
+            val lh = pieces.map { it.lineHeight }.sorted()[pieces.size / 2]
+            val source = OcrText(pieces.joinToString(" ") { it.text }, bounds, lh, pieces.size)
+            val text = fillNumbers(StringRepository.expandInfoKeywords(hit.first, keywords), source.text)
+            // Descriptions wrap and stay left-aligned; names, buttons and tabs keep one line.
+            out += if (short) Replacement(source, text, false) else Replacement(source, text, false, storyLine = true, note = true)
+        }
+        return out
+    }
+
+    /** [next] is the row under [last] in the same column ([first] is where the text starts). */
+    private fun continues(last: OcrText, first: OcrText, next: OcrText): Boolean {
+        val lh = last.lineHeight.coerceAtLeast(1)
+        val gap = next.bounds.top - last.bounds.bottom
+        // Up to an empty line between them: a passive's paragraphs are one string.
+        return gap in -lh / 2..lh * 9 / 4 && kotlin.math.abs(next.bounds.left - first.bounds.left) <= lh * 2
+    }
+
+    /** Placeholders ("Unlocked at Tier {0}") take the numbers read on screen, in order. */
+    private fun fillNumbers(text: String, seen: String): String {
+        if ('{' !in text) return text
+        val numbers = Regex("\\d+").findAll(seen).map { it.value }.toList()
+        return Regex("\\{(\\d)}").replace(text) { m -> numbers.getOrNull(m.groupValues[1].toInt()) ?: numbers.lastOrNull() ?: "" }
+    }
+
+    /** A name, button or tab: exactly, or close for longer ones (decorative fonts). */
+    private suspend fun infoLabel(active: String, norm: String): Pair<String, LineMatch>? {
+        if (norm.length < 3 || norm.none { it in 'a'..'z' }) return null
+        // The sinner's name, drawn huge and faded behind the title, stays as it is.
+        if (norm in SINNERS) return null
+        val key = "l:$norm"
+        if (infoCache.containsKey(key)) return infoCache[key]
+        val table = strings.infoLabels()
+        // "Skill1", "Unlocked at Tier 3": the strings say "Skill {0}", "Unlocked at Tier {0}".
+        val numbered = NUMBER.replace(norm.replace(LETTER_DIGIT, "$1 $2"), "0")
+        val hit = translateInfo(active, table[norm].orEmpty(), 1.0)
+            ?: translateInfo(active, table[numbered].orEmpty().takeIf { numbered != norm }.orEmpty(), 0.99)
+            ?: run {
+            if (norm.length < 8) return@run null
+            table.keys.asSequence()
+                .filter { kotlin.math.abs(it.length - norm.length) <= 3 }
+                .map { it to LineMatcher.similarity(norm, it) }
+                .filter { it.second >= 0.85 }
+                .sortedByDescending { it.second }
+                .take(5)
+                .toList()
+                .firstNotNullOfOrNull { (k, sim) -> translateInfo(active, table.getValue(k), sim) }
+        }
+        infoCache[key] = hit
+        return hit
+    }
+
+    /**
+     * One English word is used by many strings ("Skill", "Passives"): the screens' own file first,
+     * then the translation most of them agree on.
+     */
+    private suspend fun translateInfo(active: String, uses: List<ReferenceCandidate>, score: Double): Pair<String, LineMatch>? {
+        if (uses.isEmpty()) return null
+        val tr = strings.translations(active, uses.map { it.path })
+        val found = uses.filter { it.path in tr }
+        if (found.isEmpty()) return null
+        val rank = { c: ReferenceCandidate -> INFO_RANK.indexOfFirst { c.path.startsWith(it) }.let { if (it < 0) INFO_RANK.size else it } }
+        val bestRank = found.minOf(rank)
+        val pool = found.filter { rank(it) == bestRank }
+        // Ties: the letter case the screen shows ("Passives", not "PASSIVES").
+        val votes = pool.groupBy { cleanInfo(tr.getValue(it.path)) }
+        val c = votes.entries.maxWith(compareBy({ it.value.size }, { it.key != it.key.uppercase() })).value.first()
+        return cleanInfo(tr.getValue(c.path)) to LineMatch(c.path, score, false, c.rowId)
+    }
+
+    /** Pack-only markup the game would draw differently ("[font=...]"). */
+    private fun cleanInfo(text: String) = FONT_TAG.replace(text, "").trim()
+
+    /**
+     * A description: a whole skill, coin, passive or status text. The same words recur across
+     * hundreds of skills, so the exact phrase is looked up first.
+     */
+    private suspend fun infoLine(active: String, norm: String): Pair<String, LineMatch>? {
+        val key = "d:$norm"
+        if (infoCache.containsKey(key)) return infoCache[key]
+        val phrase = strings.searchEnglish("\"$norm\"", 300)
+            .filter { StringRepository.isInfo(it.path.substringBefore('|')) }
+            .mapNotNull { LineMatcher.score(norm, it, null) }
+            .filter { it.score >= 0.85 && !it.partial }
+            .sortedByDescending { it.score }
+        // Identical lines of many skills: any of them the pack translates will do.
+        val top = phrase.take(400)
+        val trs = strings.translations(active, top.map { it.path })
+        val hit = top.firstOrNull { it.path in trs }?.let { cleanInfo(trs.getValue(it.path)) to it }
+            ?: fuzzy(active, norm, info = true)?.takeIf { !it.second.partial && it.second.score >= 0.85 }
+                ?.let { cleanInfo(it.first) to it.second }
+        infoCache[key] = hit
+        return hit
     }
 
     private suspend fun pick(active: String, ranked: List<LineMatch>): Pair<String, LineMatch>? {
@@ -496,6 +647,20 @@ class ScreenTranslator @Inject constructor(
         private const val START_SCORE = 0.80
         private const val NEXT_LINES = 6
         private const val NOTE_MS = 15_000L
+        private const val INFO_MS = 8_000L
+        private val INFO_TABS = listOf("summary", "skill", "e g o", "sanity")
+        private val SINNERS = setOf(
+            "yi sang", "faust", "don quixote", "ryoshu", "meursault", "hong lu", "heathcliff",
+            "ishmael", "rodion", "sinclair", "outis", "gregor", "dante",
+        )
+        private val EGO_GRADES = listOf("zayin", "teth", "he", "waw", "aleph")
+        private val INFO_RANK = listOf(
+            "Personalities", "Egos", "Skills", "Passive", "MainUIText", "ResistText", "PanicInfo",
+            "Bufs", "BattleKeywords", "MentalCondition", "BattleUIText",
+        )
+        private val FONT_TAG = Regex("\\[font=[^\\]]*\\]")
+        private val NUMBER = Regex("\\d+")
+        private val LETTER_DIGIT = Regex("([a-z])(\\d)")
         private val LABEL_FIELDS = setOf("teller", "title", "place", "name", "nickName")
 
         /** Slogans and captions outside the story that also occur in a story file. */

@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.0.0-test1
+**EN**
+TEST BUILD (separate from the stable 2.x line). Besides the story, translates the Identity and E.G.O screens:
+- Identity title, E.G.O names, skill names and descriptions (skill text and every coin), passives (Identity and E.G.O), status effect pop-ups (e.g. Charge).
+- Buttons and tabs: Level Up, Uptie, Summary, Skill, E.G.O, Sanity, Passives, Skill 1-3, Defense, Awakening, Corrosion, Sanity Cost, Threadspin, Status, Resistances, Atk Weight, resistances (Ineff./Normal/Fatal).
+- The Sanity tab: panic type and effect, factors increasing Sanity (numbers filled in).
+- Only on these screens (they are recognised by their tabs); other menus and battle stay as they are. The sinner's name behind the title is left alone.
+- Keywords are shown with the pack's own inflected forms ("Заряда").
+
+**RU**
+ТЕСТОВАЯ СБОРКА (отдельно от стабильной линии 2.x). Кроме сюжета переводит экраны Идентичности и Э.Г.О:
+- титул Идентичности, названия Э.Г.О, названия и описания скиллов (текст навыка и каждой монеты), пассивки (Идентичности и Э.Г.О), окна статус-эффектов (например, Заряд).
+- кнопки и вкладки: Level Up, Uptie, Summary, Skill, E.G.O, Sanity, Passives, Skill 1–3, Defense, Awakening, Corrosion, Sanity Cost, Threadspin, Status, Resistances, Atk Weight, сопротивления (Ineff./Normal/Fatal).
+- вкладку Sanity: тип и эффект паники, факторы роста Силы духа (с подставленными числами).
+- Только на этих экранах (узнаются по вкладкам); остальные меню и бой не трогаются. Имя грешника за титулом не переводится.
+- Ключевые слова — в падежах из пака («Заряда»).
+
 ## 2.19.0
 **EN**
 - The opening lines of Canto chapters (a single line in the middle of a black screen) are translated.

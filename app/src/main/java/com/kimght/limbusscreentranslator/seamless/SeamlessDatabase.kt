@@ -47,10 +47,27 @@ interface SeamlessDao {
 
     @Query(
         "SELECT rowid, path, normalized FROM en_string WHERE path LIKE 'ScenarioModelCodes%' " +
-            "OR path LIKE '%/teller' OR path LIKE '%/title' OR path LIKE '%/place' OR path LIKE '%/speaker' " +
+            "OR ((path LIKE 'StoryData/%' OR path LIKE 'RPGSystem/%') AND (path LIKE '%/teller' OR " +
+            "path LIKE '%/title' OR path LIKE '%/place' OR path LIKE '%/speaker')) " +
             "OR path GLOB 'StoryTheaterDanteNote[|_]*'",
     )
     suspend fun enLabels(): List<EnStringEntity>
+
+    /** Short strings of the Identity / E.G.O screens (names, titles, buttons, tabs). */
+    @Query(
+        "SELECT rowid, path, normalized FROM en_string WHERE length(normalized) <= 48 AND (" +
+            "path LIKE 'Personalities|%/title' OR path LIKE 'Egos|%/name' OR path LIKE 'Skills%/name' OR " +
+            "path LIKE 'Passive%/name' OR path LIKE 'Bufs|%/name' OR path LIKE 'BattleKeywords|%/name' OR " +
+            "path LIKE '%/abName' OR path LIKE 'MainUIText|%' OR path LIKE 'BattleUIText|%' OR " +
+            "path LIKE 'ResistText|%' OR path LIKE 'PanicInfo|%')",
+    )
+    suspend fun enInfoLabels(): List<EnStringEntity>
+
+    @Query(
+        "SELECT * FROM tr_string WHERE localizationId = :localizationId AND path LIKE '%/name' AND " +
+            "(path LIKE '%BattleKeywords%' OR path LIKE '%Bufs%' OR path LIKE '%SkillTag%')",
+    )
+    suspend fun trInfoKeywords(localizationId: String): List<TrStringEntity>
 
     @Query("SELECT * FROM tr_string WHERE localizationId = :localizationId AND path LIKE :pattern LIMIT 4")
     suspend fun trLike(localizationId: String, pattern: String): List<TrStringEntity>

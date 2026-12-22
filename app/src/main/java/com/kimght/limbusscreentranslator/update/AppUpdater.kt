@@ -128,7 +128,7 @@ object AppUpdater {
 
     /** "2.14.0" > "2.13.1"; non-numeric parts count as 0. */
     fun isNewer(candidate: String, current: String): Boolean {
-        fun parts(v: String) = v.split('.', '-').map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
+        fun parts(v: String) = v.substringBefore('-').split('.').map { p -> p.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
         val a = parts(candidate)
         val b = parts(current)
         for (i in 0 until maxOf(a.size, b.size)) {
@@ -136,7 +136,11 @@ object AppUpdater {
             val y = b.getOrElse(i) { 0 }
             if (x != y) return x > y
         }
-        return false
+        // "3.0.0" is newer than its test build "3.0.0-test1"; test builds compare by number.
+        val pa = candidate.substringAfter('-', "")
+        val pb = current.substringAfter('-', "")
+        if (pa.isEmpty() || pb.isEmpty()) return pa.isEmpty() && pb.isNotEmpty()
+        return (pa.filter { it.isDigit() }.toIntOrNull() ?: 0) > (pb.filter { it.isDigit() }.toIntOrNull() ?: 0)
     }
 
     private fun JsonObject.str(key: String) =

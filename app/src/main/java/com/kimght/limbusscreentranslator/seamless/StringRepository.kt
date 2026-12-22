@@ -120,23 +120,41 @@ class StringRepository @Inject constructor(
             if (prefs.getString(KEY_EN_SOURCE, null) == version && dao.enCount() > 0) return@withContext dao.enCount()
             dao.clearEn()
             labelCache = null
+            infoLabelCache = null
             val (file, prefix, temporary) = openEnglish()
             ZipFile(file).use { zip ->
                 // [Keyword] tokens are shown by the game as their names ("[OnSucceedAttack]" -> "[On Hit]").
                 val keywords = HashMap<String, String>()
+                // Skills and passives show keywords as the plain name ("Charge") and timings as
+                // the tag ("[On Hit]").
+                val infoKeywords = HashMap<String, String>()
+                val infoRank = HashMap<String, Int>()
                 forEachJson(zip, prefix) { file, json ->
                     if (file.startsWith("BattleKeywords")) {
                         for ((path, text) in JsonFlattener.flatten(file, json)) {
                             keywordId(path)?.let { keywords.putIfAbsent(it, text) }
                         }
                     }
+                    if (isKeywordFile(file)) {
+                        // The base files name a keyword the way the Identity screen shows it; event
+                        // variants only fill in what they lack.
+                        val rank = when (file) { "SkillTag" -> 0; "Bufs", "BattleKeywords" -> 1; else -> 2 }
+                        for ((path, text) in JsonFlattener.flatten(file, json)) {
+                            val id = nameId(path) ?: continue
+                            if (rank < (infoRank[id] ?: 3)) {
+                                infoKeywords[id] = text; infoRank[id] = rank
+                            }
+                        }
+                    }
                 }
                 val batch = ArrayList<EnStringEntity>(4096)
                 forEachJson(zip, prefix) { file, json ->
-                    if (!isStory(file) && !file.startsWith(UI_FILE)) return@forEachJson
+                    val info = isInfo(file)
+                    if (!isStory(file) && !info && !file.startsWith(UI_FILE)) return@forEachJson
                     for ((path, raw) in JsonFlattener.flatten(file, json)) {
                         if (file.startsWith(UI_FILE) && !isNotePath(path)) continue
-                        val text = expandKeywords(raw, keywords)
+                        if (info && !isInfoPath(path)) continue
+                        val text = if (info) expandInfoKeywords(raw, infoKeywords) else expandKeywords(raw, keywords)
                         val norm = TextNormalizer.normalize(text)
                         if (norm.none { it in 'a'..'z' }) continue
                         batch += EnStringEntity(path = path, normalized = norm)
@@ -165,6 +183,7 @@ class StringRepository @Inject constructor(
     override suspend fun storePack(localizationId: String, archive: ZipFile, languageDirPrefix: String) {
         withContext(Dispatchers.IO) {
             keywordCache.remove(localizationId)
+            infoKeywordCache.remove(localizationId)
             dao.clearTr(localizationId)
             val batch = ArrayList<TrStringEntity>(4096)
             val enLines = englishNoteLineCounts()
@@ -223,6 +242,34 @@ class StringRepository @Inject constructor(
             for (row in dao.trKeywords(localizationId)) keywordId(row.path)?.let { map.putIfAbsent(it, row.text) }
             map
         }.also { keywordCache[localizationId] = it }
+
+    private val infoKeywordCache = HashMap<String, Map<String, String>>()
+
+    /** Translated keyword and timing names of a pack, as skills and passives show them. */
+    suspend fun infoKeywords(localizationId: String): Map<String, String> = infoKeywordCache[localizationId]
+        ?: withContext(Dispatchers.IO) {
+            val map = HashMap<String, String>()
+            // SkillTag ("[On Hit]") wins over a status of the same id.
+            val rows = dao.trInfoKeywords(localizationId).sortedBy {
+                val file = canonicalPath(it.path).substringBefore('|')
+                when (file) { "SkillTag" -> 0; "Bufs", "BattleKeywords" -> 1; else -> 2 }
+            }
+            for (row in rows) nameId(canonicalPath(row.path))?.let { map.putIfAbsent(it, row.text) }
+            map
+        }.also { infoKeywordCache[localizationId] = it }
+
+    private var infoLabelCache: Map<String, List<ReferenceCandidate>>? = null
+
+    /** Names, titles, buttons and tabs of the Identity / E.G.O screens, by normalized text. */
+    suspend fun infoLabels(): Map<String, List<ReferenceCandidate>> = infoLabelCache
+        ?: withContext(Dispatchers.IO) {
+            val map = HashMap<String, MutableList<ReferenceCandidate>>()
+            for (row in dao.enInfoLabels()) {
+                val uses = map.getOrPut(row.normalized) { ArrayList(2) }
+                if (uses.size < 40) uses += ReferenceCandidate(row.path, row.normalized, row.rowId)
+            }
+            map as Map<String, List<ReferenceCandidate>>
+        }.also { if (it.isNotEmpty()) infoLabelCache = it }
 
     suspend fun hasPack(localizationId: String): Boolean =
         withContext(Dispatchers.IO) { dao.trCount(localizationId) > 0 }
@@ -323,6 +370,47 @@ class StringRepository @Inject constructor(
         fun isLinePath(path: String): Boolean =
             (path.startsWith("StoryData/") && path.endsWith("/content")) ||
                 (path.startsWith("RPGSystem/") && path.endsWith("/text"))
+
+        /**
+         * Version 3 (test): the Identity and E.G.O screens. Identity and E.G.O names, skills
+         * (names and descriptions), passives, status effects, and the screen's buttons and tabs.
+         */
+        fun isInfo(file: String): Boolean = INFO_FILE.matches(file)
+
+        /** Base files and their event variants ("Egos-a1c9p3"), never enemies' or Abnormalities'. */
+        private val INFO_FILE = Regex(
+            "(?:Personalities|Egos|Skills_Ego|Passive_Ego|Passives?|Bufs|BattleKeywords)(?:-(?:a\\d|x\\d)[^_]*)?|" +
+                "Skills_personality-.*|Skills_Ego_Personality-.*|" +
+                "Skills|MainUIText|BattleUIText|ResistText|PanicInfo|MentalCondition",
+        )
+        private val UI_FILES = listOf("MainUIText|", "BattleUIText|", "ResistText|", "PanicInfo|", "MentalCondition|")
+
+        /** The strings of those files that the screens show (not the sinner's own name). */
+        fun isInfoPath(path: String): Boolean {
+            val field = path.substringAfterLast('/')
+            if (path.startsWith("Personalities")) return field == "title"
+            if (UI_FILES.any { path.startsWith(it) }) return true
+            return field == "name" || field == "desc" || field == "title" || field == "abName"
+        }
+
+        /** Files whose entries name the [Token]s of skill and passive descriptions. */
+        fun isKeywordFile(file: String): Boolean =
+            file.startsWith("BattleKeywords") || file.startsWith("Bufs") || file.startsWith("SkillTag")
+
+        /** "Bufs|dataList/Charge/name" -> "Charge". */
+        fun nameId(path: String): String? {
+            if (!path.endsWith("/name")) return null
+            val parts = path.substringAfter('|').split('/')
+            return parts.getOrNull(1)?.takeIf { parts.size == 3 }
+        }
+
+        /** "[Charge]" -> "Charge"; packs may give the inflected form inline: "[Charge:`Заряда`]". */
+        fun expandInfoKeywords(text: String, keywords: Map<String, String>): String =
+            if ('[' !in text) text else INFO_TOKEN.replace(text) { m ->
+                m.groups[2]?.value ?: keywords[m.groupValues[1]] ?: m.value
+            }
+
+        private val INFO_TOKEN = Regex("\\[([A-Za-z0-9_]+)(?::`([^`]*)`)?\\]")
 
         /** Dante's Notes (Theater): topic titles and their pages. */
         fun isNote(file: String): Boolean = file.startsWith("StoryTheaterDanteNote")
