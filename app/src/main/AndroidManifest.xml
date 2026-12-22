@@ -81,6 +81,10 @@
                 android:resource="@xml/update_paths" />
         </provider>
 
+        <receiver
+            android:name=".seamless.StatusNotifier$ToggleReceiver"
+            android:exported="false" />
+
         <service
             android:name=".seamless.SeamlessTranslationService"
             android:exported="false"

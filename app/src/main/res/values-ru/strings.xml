@@ -153,4 +153,20 @@
     <string name="update_check">ПРОВЕРИТЬ ОБНОВЛЕНИЯ (v%1$s)</string>
     <string name="update_check_failed">Не удалось проверить обновления: %1$s</string>
     <string name="update_none">У вас последняя версия (%1$s).</string>
+    <string name="status_channel">Состояние перевода</string>
+    <string name="status_preparing">Urban Nightmare: подготовка</string>
+    <string name="status_preparing_text">Готовится английский текст (в первый раз около минуты).</string>
+    <string name="status_translating">Urban Nightmare: переводит</string>
+    <string name="status_translating_text">Перевод на экране.</string>
+    <string name="status_nothing">Urban Nightmare: работает</string>
+    <string name="status_nothing_text">Следит за игрой. На этом экране переводить нечего (переводятся только сюжет и «Заметки Данте»).</string>
+    <string name="status_paused">Urban Nightmare: пауза</string>
+    <string name="status_paused_text">Перевод выключен. «Включить» — переводить запущенную игру.</string>
+    <string name="status_waiting">Urban Nightmare: ожидание</string>
+    <string name="status_waiting_text">Запустите игру кнопкой «Играть с переводом» (или нажмите «Включить»).</string>
+    <string name="status_no_game">Urban Nightmare: включён</string>
+    <string name="status_no_game_text">Игра не на экране.</string>
+    <string name="status_lite_suffix"> Лёгкий режим.</string>
+    <string name="status_action_pause">Пауза</string>
+    <string name="status_action_on">Включить</string>
 </resources>

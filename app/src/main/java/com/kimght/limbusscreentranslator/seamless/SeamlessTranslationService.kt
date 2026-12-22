@@ -64,6 +64,20 @@ class SeamlessTranslationService : AccessibilityService() {
     private var lastNorm: String? = null
     private var failedCaptures = 0
     private var prevThumb: IntArray? = null
+    private val notifier by lazy { StatusNotifier(this) }
+
+    /** What the notification says: from the service's own state, once per round. */
+    private fun updateNotification() {
+        val state = when {
+            !isEnabled(this) -> StatusNotifier.State.PAUSED
+            !isActive(this) -> StatusNotifier.State.WAITING_LAUNCH
+            status == Status.PREPARING -> StatusNotifier.State.PREPARING
+            foregroundPackage != GAME_PACKAGE -> StatusNotifier.State.NO_GAME
+            shown.isNotEmpty() -> StatusNotifier.State.TRANSLATING
+            else -> StatusNotifier.State.NOTHING_HERE
+        }
+        notifier.show(state, isLite(this))
+    }
     @Volatile private var lastCaptureAt = 0L
 
     /** When the game left the foreground (0 while it is in front). */
@@ -78,6 +92,7 @@ class SeamlessTranslationService : AccessibilityService() {
         super.onServiceConnected()
         LabelLayout.init(this)
         running = true
+        notifier.show(StatusNotifier.State.PREPARING, isLite(this))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         addCanvas()
         scope.launch {
@@ -107,6 +122,7 @@ class SeamlessTranslationService : AccessibilityService() {
 
     override fun onDestroy() {
         running = false
+        runCatching { notifier.cancel() }
         scope.cancel()
         canvas?.let { c -> runCatching { getSystemService(WindowManager::class.java).removeView(c) } }
         canvas = null
@@ -140,6 +156,7 @@ class SeamlessTranslationService : AccessibilityService() {
     private suspend fun loop() {
         while (scope.isActive) {
             if (sessionExpired()) endSession(this)
+            runCatching { updateNotification() }
             if (!isActive(this)) {
                 canvas?.clear()
                 shown = emptyList()

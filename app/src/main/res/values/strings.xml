@@ -153,4 +153,20 @@
     <string name="update_check">CHECK FOR UPDATES (v%1$s)</string>
     <string name="update_check_failed">Could not check for updates: %1$s</string>
     <string name="update_none">You have the latest version (%1$s).</string>
+    <string name="status_channel">Translation status</string>
+    <string name="status_preparing">Urban Nightmare: getting ready</string>
+    <string name="status_preparing_text">Preparing the English text (about a minute the first time).</string>
+    <string name="status_translating">Urban Nightmare: translating</string>
+    <string name="status_translating_text">The translation is on screen.</string>
+    <string name="status_nothing">Urban Nightmare: working</string>
+    <string name="status_nothing_text">Watching the game. Nothing to translate on this screen (only the story and Dante\'s Notes are translated).</string>
+    <string name="status_paused">Urban Nightmare: paused</string>
+    <string name="status_paused_text">The translation is off. Press \"Turn on\" to translate the running game.</string>
+    <string name="status_waiting">Urban Nightmare: waiting</string>
+    <string name="status_waiting_text">Start the game with \"Play with translation\" (or press \"Turn on\").</string>
+    <string name="status_no_game">Urban Nightmare: on</string>
+    <string name="status_no_game_text">The game is not on screen.</string>
+    <string name="status_lite_suffix"> Lite mode.</string>
+    <string name="status_action_pause">Pause</string>
+    <string name="status_action_on">Turn on</string>
 </resources>

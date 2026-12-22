@@ -64,11 +64,21 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { startOverlayService() }
 
+    private val statusPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lifecycleScope.launch {
             settings.settings.collect { currentLanguage = it.uiLanguage }
+        }
+        // The status notification (is the translation working?) needs this on Android 13+: ask once.
+        val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+        if (needsNotificationPermission() && !prefs.getBoolean("asked_notifications", false)) {
+            prefs.edit().putBoolean("asked_notifications", true).apply()
+            statusPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
             val light = com.kimght.limbusscreentranslator.ui.theme.AppTheme.light

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.22.0
+**EN**
+- A quiet notification shows whether the translation works right now: "translating" (a translation is on screen), "working" (watching the game, nothing to translate on this screen: menus, battle), "paused", "waiting" (start the game from Urban Nightmare), "the game is not on screen" or "getting ready". Its button pauses or turns the translation on, like the Quick Settings tile. On Android 13+ the app asks once for permission to show notifications; the notification can be hidden in the system's notification settings ("Translation status").
+
+**RU**
+- Тихое уведомление показывает, работает ли перевод прямо сейчас: «переводит» (перевод на экране), «работает» (следит за игрой, на этом экране переводить нечего: меню, бой), «пауза», «ожидание» (запустите игру через Urban Nightmare), «игра не на экране» или «подготовка». Кнопка в нём ставит перевод на паузу или включает его, как плитка в шторке. На Android 13+ приложение один раз спросит разрешение на уведомления; скрыть уведомление можно в настройках уведомлений системы («Состояние перевода»).
+
 ## 2.21.0
 **EN**
 - Lite mode for weak phones (e.g. Samsung Galaxy A05): the screen is read about every 0.7 s in a smaller picture (1280 px), without the second check frame, so the game keeps its frame rate. Turns itself on for phones with 4 GB of memory or less; a switch in Settings turns it on or off.
